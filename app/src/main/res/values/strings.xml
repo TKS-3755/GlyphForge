@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">GlyphForge</string>
+    <string name="nav_generator">Generator</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_muse">Muse</string>
+    <string name="nav_saved">Vault</string>
+    <string name="input_label">Enter your gamer tag or name</string>
+    <string name="input_placeholder">e.g. Stargazer, Tonmoy KS, The King</string>
+    <string name="smart_split_label">Smart Word Split</string>
+    <string name="smart_split_hint">Auto-splits compound names (Star + gazer)</string>
+    <string name="copy_action">Copy</string>
+    <string name="copied_snackbar">Copied!  %1$s</string>
+    <string name="bulk_copied_snackbar">Copied %1$d nicknames to clipboard</string>
+    <string name="bulk_copy_action">Bulk Copy</string>
+    <string name="shuffle_action">Shuffle</string>
+    <string name="edit_in_studio">Customize</string>
+    <string name="save_to_vault">Save</string>
+    <string name="saved_to_vault">Saved</string>
+    <string name="share_action">Share</string>
+    <string name="export_card_title">Export Stylized Card</string>
+    <string name="export_card_action">Save Image Card</string>
+    <string name="save_card_gallery_action">Save HD Card to Gallery</string>
+    <string name="card_saved_snackbar">Saved card to Pictures/GlyphForge</string>
+    <string name="clipboard_manager_title">Clipboard Manager</string>
+    <string name="clipboard_manager_cd">Open Clipboard Manager overlay</string>
+    <string name="empty_vault_title">Your Nickname Vault is Empty</string>
+    <string name="empty_vault_subtitle">Tap the heart on any generated nickname or save a custom creation from Studio to keep it handy.</string>
+    <string name="hero_banner_cd">GlyphForge cyber emblem banner</string>
+</resources>

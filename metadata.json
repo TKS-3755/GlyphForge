@@ -1,0 +1,6 @@
+{
+  "name": "GlyphForge",
+  "description": "Unicode gaming nickname and stylish text generator with instant curated styles, a custom studio builder, smart word splitting, live game character length counter, and compatibility presets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
