@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +106,7 @@ fun MuseScreen(
     onToggleFavorite: (GeneratedStyleItem) -> Unit,
     onUseBaseName: (String) -> Unit,
     onOpenInStudio: (MuseSuggestedStyle) -> Unit,
+    onShareItem: (GeneratedStyleItem) -> Unit = {},
     onOpenClipboardManager: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -310,7 +313,8 @@ fun MuseScreen(
                         onCopyItem = onCopyItem,
                         onToggleFavorite = onToggleFavorite,
                         onUseBaseName = onUseBaseName,
-                        onOpenInStudio = onOpenInStudio
+                        onOpenInStudio = onOpenInStudio,
+                        onShareItem = onShareItem
                     )
                 }
 
@@ -769,7 +773,8 @@ private fun MuseMessageBubble(
     onCopyItem: (GeneratedStyleItem) -> Unit,
     onToggleFavorite: (GeneratedStyleItem) -> Unit,
     onUseBaseName: (String) -> Unit,
-    onOpenInStudio: (MuseSuggestedStyle) -> Unit
+    onOpenInStudio: (MuseSuggestedStyle) -> Unit,
+    onShareItem: (GeneratedStyleItem) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -819,7 +824,8 @@ private fun MuseMessageBubble(
                     onCopy = { onCopyItem(suggestion.styledItem) },
                     onToggleFavorite = { onToggleFavorite(suggestion.styledItem) },
                     onUseBaseName = { onUseBaseName(suggestion.baseName) },
-                    onOpenInStudio = { onOpenInStudio(suggestion) }
+                    onOpenInStudio = { onOpenInStudio(suggestion) },
+                    onShare = { onShareItem(suggestion.styledItem) }
                 )
             }
         }
@@ -834,7 +840,8 @@ private fun MuseSuggestionCard(
     onCopy: () -> Unit,
     onToggleFavorite: () -> Unit,
     onUseBaseName: () -> Unit,
-    onOpenInStudio: () -> Unit
+    onOpenInStudio: () -> Unit,
+    onShare: () -> Unit
 ) {
     val item = suggestion.styledItem
     Surface(
@@ -911,59 +918,100 @@ private fun MuseSuggestionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Button(
-                    onClick = onCopy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
-                        contentColor = if (isCopied) Color.White else MaterialTheme.colorScheme.onPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isCopied) "Copied" else "Copy")
+                    Button(
+                        onClick = onCopy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("muse_copy_button_${item.id}"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
+                            contentColor = if (isCopied) Color.White else MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isCopied) "Copied!" else "Copy",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onShare,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("muse_share_button_${item.id}"),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Share",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
-                TextButton(
-                    onClick = onUseBaseName,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("More Styles")
-                }
+                    TextButton(
+                        onClick = onUseBaseName,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("More Styles", maxLines = 1, softWrap = false)
+                    }
 
-                TextButton(
-                    onClick = onOpenInStudio,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Studio")
-                }
+                    TextButton(
+                        onClick = onOpenInStudio,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Studio", maxLines = 1, softWrap = false)
+                    }
 
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Save suggestion",
-                        tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("muse_favorite_button_${item.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Save suggestion",
+                            tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

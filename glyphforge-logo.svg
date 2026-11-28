@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="glyphforgeTitle glyphforgeDesc">
+  <title id="glyphforgeTitle">GlyphForge Logo</title>
+  <desc id="glyphforgeDesc">A geometric cyber-forge emblem featuring a glowing cyan and violet orbital ring framing a forged G rune and cosmic star spark on an obsidian shield.</desc>
+  <defs>
+    <!-- Obsidian Surface Gradients -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111827" />
+      <stop offset="55%" stop-color="#090D16" />
+      <stop offset="100%" stop-color="#060911" />
+    </linearGradient>
+
+    <radialGradient id="coreGlow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#A855F7" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Primary Cyber Neon Gradient -->
+    <linearGradient id="cyberGrad" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="52%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+
+    <!-- Secondary Rim Gradient -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#2D3B55" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.7" />
+    </linearGradient>
+
+    <!-- Forge Spark Gradient -->
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#FB7185" />
+    </linearGradient>
+
+    <!-- Subtle Metallic Inner Plate -->
+    <linearGradient id="innerHexGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A2336" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+
+    <filter id="neonGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.55" />
+    </filter>
+
+    <clipPath id="shieldClip">
+      <rect x="24" y="24" width="464" height="464" rx="108" />
+    </clipPath>
+  </defs>
+
+  <!-- Outer Rounded Obsidian Shield -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="4" />
+
+  <!-- Subtle Technical Grid Inside Shield -->
+  <g clip-path="url(#shieldClip)" opacity="0.16" stroke="#2D3B55" stroke-width="1.5">
+    <line x1="24" y1="128" x2="488" y2="128" />
+    <line x1="24" y1="256" x2="488" y2="256" />
+    <line x1="24" y1="384" x2="488" y2="384" />
+    <line x1="128" y1="24" x2="128" y2="488" />
+    <line x1="256" y1="24" x2="256" y2="488" />
+    <line x1="384" y1="24" x2="384" y2="488" />
+  </g>
+
+  <!-- Ambient Radial Glow -->
+  <circle cx="256" cy="248" r="210" fill="url(#coreGlow)" />
+
+  <!-- Inner Chamfered Octagonal Forge Frame -->
+  <polygon
+    points="178,76 334,76 436,178 436,334 334,436 178,436 76,334 76,178"
+    fill="url(#innerHexGrad)"
+    stroke="#2D3B55"
+    stroke-width="2.5"
+    filter="url(#softShadow)"
+  />
+
+  <!-- Starlight Orbit Arcs -->
+  <g fill="none" stroke-linecap="round" filter="url(#neonGlow)">
+    <path
+      d="M 106 312 A 164 164 0 1 1 384 366"
+      stroke="url(#cyberGrad)"
+      stroke-width="7"
+      stroke-opacity="0.88"
+    />
+    <path
+      d="M 142 362 A 144 144 0 0 0 368 362"
+      stroke="#22D3EE"
+      stroke-width="3.5"
+      stroke-dasharray="14 14"
+      stroke-opacity="0.55"
+    />
+  </g>
+
+  <!-- Corner Brackets / Cyber Rune Ticks -->
+  <g stroke="#22D3EE" stroke-width="4" stroke-linecap="round" opacity="0.65">
+    <polyline points="92,148 92,108 132,108" fill="none" />
+    <polyline points="380,108 420,108 420,148" fill="none" stroke="#A855F7" />
+    <polyline points="92,364 92,404 132,404" fill="none" stroke="#A855F7" />
+    <polyline points="380,404 420,404 420,364" fill="none" />
+  </g>
+
+  <!-- Forged Geometric "G" Monogram + Anvil Blade Crossbar -->
+  <g filter="url(#neonGlow)">
+    <!-- Outer Forged G Shell -->
+    <path
+      d="M 326 168
+         L 296 198
+         C 282 186 266 180 246 180
+         C 202 180 172 212 172 256
+         C 172 300 204 332 248 332
+         C 282 332 308 314 316 284
+         L 252 284
+         L 234 250
+         L 354 250
+         L 354 272
+         C 354 334 310 374 246 374
+         C 176 374 128 324 128 256
+         C 128 188 178 138 248 138
+         C 280 138 306 148 326 168 Z"
+      fill="url(#cyberGrad)"
+    />
+    <!-- Sharp Inner Edge Highlight -->
+    <path
+      d="M 248 144 C 182 144 134 191 134 256 C 134 320 180 368 246 368 C 306 368 348 331 348 272 L 348 256 L 244 256"
+      fill="none"
+      stroke="#F8FAFC"
+      stroke-opacity="0.35"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- Forged Starlight Spark Accent (Top-Right of Emblem) -->
+  <g transform="translate(362, 146)" filter="url(#neonGlow)">
+    <path
+      d="M 0 -34 L 8 -8 L 34 0 L 8 8 L 0 34 L -8 8 L -34 0 L -8 -8 Z"
+      fill="url(#sparkGrad)"
+    />
+    <circle cx="0" cy="0" r="6" fill="#FFFFFF" />
+  </g>
+
+  <!-- Secondary Orbit Accent Dot -->
+  <circle cx="110" cy="316" r="7" fill="#22D3EE" filter="url(#neonGlow)" />
+  <circle cx="384" cy="366" r="6" fill="#A855F7" filter="url(#neonGlow)" />
+</svg>

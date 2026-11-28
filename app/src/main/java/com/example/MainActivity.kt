@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -97,6 +96,7 @@ import com.example.ui.components.StartupSplashScreen
 import com.example.ui.export.CardArtTheme
 import com.example.ui.export.NicknameCardExporter
 import com.example.ui.export.NicknameCardRequest
+import com.example.ui.export.NicknameShareHelper
 import com.example.ui.screens.GeneratorScreen
 import com.example.ui.screens.MuseScreen
 import com.example.ui.screens.StudioScreen
@@ -255,12 +255,35 @@ private fun GlyphForgeApp(
         showSubtleCopiedFeedback("Copied!  Free Fire invisible space (ㅤ)")
     }
 
-    fun shareNickname(styledText: String) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, styledText)
+    fun shareNickname(styledText: String, styleTag: String = "") {
+        val payload = NicknameShareHelper.buildSingleSharePayload(
+            styledText = styledText,
+            styleTag = styleTag
+        ) ?: return
+        NicknameShareHelper.shareToApps(
+            context = context,
+            payload = payload,
+            chooserTitle = context.getString(R.string.share_chooser_title)
+        ).onFailure {
+            showSubtleCopiedFeedback(context.getString(R.string.share_error_snackbar))
         }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_action)))
+    }
+
+    fun shareBulkNicknames(nicknames: List<String>) {
+        val payload = NicknameShareHelper.buildBulkSharePayload(nicknames) ?: return
+        val distinctCount = nicknames.filter { it.isNotBlank() }.distinct().size
+        val chooserTitle = if (distinctCount <= 1) {
+            context.getString(R.string.share_chooser_title)
+        } else {
+            context.getString(R.string.share_chooser_bulk_title, distinctCount)
+        }
+        NicknameShareHelper.shareToApps(
+            context = context,
+            payload = payload,
+            chooserTitle = chooserTitle
+        ).onFailure {
+            showSubtleCopiedFeedback(context.getString(R.string.share_error_snackbar))
+        }
     }
 
     fun executeGallerySave(
@@ -549,6 +572,12 @@ private fun GlyphForgeApp(
                             onBulkCopySessionEntries = { entries ->
                                 copyBulkNicknames(entries.map { it.styledText })
                             },
+                            onShareSessionEntry = { entry ->
+                                shareNickname(entry.styledText, entry.styleTag)
+                            },
+                            onBulkShareSessionEntries = { entries ->
+                                shareBulkNicknames(entries.map { it.styledText })
+                            },
                             onClanTagChange = viewModel::updateClanTag,
                             onSmartSplitToggle = viewModel::toggleSmartSplit,
                             onCopyInvisibleSpace = ::copyInvisibleSpace,
@@ -573,6 +602,9 @@ private fun GlyphForgeApp(
                                     utf16Length = item.utf16Length,
                                     graphemeLength = item.graphemeLength
                                 )
+                            },
+                            onShareItem = { item ->
+                                shareNickname(item.styledText, item.presetTitle)
                             }
                         )
                     }
@@ -613,7 +645,12 @@ private fun GlyphForgeApp(
                                     "Studio: ${uiState.studioConfig.selectedFont.name}"
                                 )
                             },
-                            onSharePreview = { shareNickname(uiState.studioPreview) },
+                            onSharePreview = {
+                                shareNickname(
+                                    uiState.studioPreview,
+                                    "Studio: ${uiState.studioConfig.selectedFont.name}"
+                                )
+                            },
                             onExportCard = {
                                 openCardExporter(
                                     styledText = uiState.studioPreview,
@@ -688,6 +725,7 @@ private fun GlyphForgeApp(
                                 viewModel.loadItemIntoStudio(suggestion.styledItem)
                                 navigateTo(ROUTE_STUDIO)
                             },
+                            onShareItem = { item -> shareNickname(item.styledText, item.presetTitle) },
                             onOpenClipboardManager = { showClipboardOverlay = true }
                         )
                     }
@@ -697,7 +735,7 @@ private fun GlyphForgeApp(
                             uiState = uiState,
                             recentlyCopiedText = recentlyCopiedText,
                             onCopy = { saved -> copyNickname(saved.styledText, saved.styleTag) },
-                            onShare = { saved -> shareNickname(saved.styledText) },
+                            onShare = { saved -> shareNickname(saved.styledText, saved.styleTag) },
                             onRemoveFavorite = viewModel::removeFavorite,
                             onClearHistory = viewModel::clearHistory,
                             onCopySessionEntry = { entry -> copyNickname(entry.styledText, entry.styleTag) },
@@ -707,6 +745,8 @@ private fun GlyphForgeApp(
                             },
                             onClearSessionHistory = viewModel::clearSessionHistory,
                             onBulkCopyNicknames = ::copyBulkNicknames,
+                            onShareSessionEntry = { entry -> shareNickname(entry.styledText, entry.styleTag) },
+                            onBulkShareNicknames = ::shareBulkNicknames,
                             onExportCard = { styledText, rawInput, styleTag ->
                                 openCardExporter(
                                     styledText = styledText,
@@ -766,6 +806,10 @@ private fun GlyphForgeApp(
                     rawInput = clip.rawInput,
                     styleTag = clip.styleTag
                 )
+            },
+            onShareItem = { clip -> shareNickname(clip.styledText, clip.styleTag) },
+            onShareAllPinned = {
+                shareBulkNicknames(uiState.pinnedClipboard.map { it.styledText })
             }
         )
     }

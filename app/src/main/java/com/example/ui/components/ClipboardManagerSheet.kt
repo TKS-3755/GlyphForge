@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentPasteGo
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -74,7 +75,9 @@ fun ClipboardManagerSheet(
     onClearRecent: () -> Unit,
     onCopyAllPinned: () -> Unit,
     onGrabSystemClipboard: () -> Unit,
-    onExportCard: (SavedNickname) -> Unit
+    onExportCard: (SavedNickname) -> Unit,
+    onShareItem: (SavedNickname) -> Unit = {},
+    onShareAllPinned: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -208,21 +211,38 @@ fun ClipboardManagerSheet(
                             }
                         }
                         if (pinnedItems.size >= 2) {
-                            FilledTonalButton(
-                                onClick = onCopyAllPinned,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("copy_all_pinned_button")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Copy All", style = MaterialTheme.typography.labelMedium)
+                                FilledTonalButton(
+                                    onClick = onCopyAllPinned,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("copy_all_pinned_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy All", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                }
+                                IconButton(
+                                    onClick = onShareAllPinned,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("share_all_pinned_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Share,
+                                        contentDescription = "Share all pinned nicknames",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
@@ -256,7 +276,8 @@ fun ClipboardManagerSheet(
                             onCopy = { onCopyItem(item) },
                             onTogglePin = { onTogglePin(item) },
                             onRemove = null,
-                            onExportCard = { onExportCard(item) }
+                            onExportCard = { onExportCard(item) },
+                            onShare = { onShareItem(item) }
                         )
                     }
                 }
@@ -330,7 +351,8 @@ fun ClipboardManagerSheet(
                             onCopy = { onCopyItem(item) },
                             onTogglePin = { onTogglePin(item) },
                             onRemove = { onRemoveRecent(item) },
-                            onExportCard = { onExportCard(item) }
+                            onExportCard = { onExportCard(item) },
+                            onShare = { onShareItem(item) }
                         )
                     }
                 }
@@ -347,7 +369,8 @@ private fun ClipboardEntryRow(
     onCopy: () -> Unit,
     onTogglePin: () -> Unit,
     onRemove: (() -> Unit)?,
-    onExportCard: () -> Unit
+    onExportCard: () -> Unit,
+    onShare: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -369,79 +392,105 @@ private fun ClipboardEntryRow(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onCopy)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = item.styledText,
                     fontFamily = FontFamily.Default,
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("pin_clip_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) "Unpin nickname" else "Pin favorite nickname",
+                        tint = if (isPinned) SolarAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                if (onRemove != null) {
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Remove from recent clipboard",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = "${item.styleTag} • ${item.styledText.length} chars",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-            }
 
-            IconButton(
-                onClick = onTogglePin,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("pin_clip_${item.id}")
-            ) {
-                Icon(
-                    imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = if (isPinned) "Unpin nickname" else "Pin favorite nickname",
-                    tint = if (isPinned) SolarAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onExportCard,
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PhotoLibrary,
-                    contentDescription = stringResource(R.string.export_card_action),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onCopy,
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = if (isRecentlyCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                    contentDescription = "Copy ${item.styledText}",
-                    tint = if (isRecentlyCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            if (onRemove != null) {
                 IconButton(
-                    onClick = onRemove,
+                    onClick = onExportCard,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Remove from recent clipboard",
+                        imageVector = Icons.Filled.PhotoLibrary,
+                        contentDescription = stringResource(R.string.export_card_action),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("share_clip_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Share ${item.styledText}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onCopy,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = if (isRecentlyCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        contentDescription = "Copy ${item.styledText}",
+                        tint = if (isRecentlyCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -363,85 +364,109 @@ private fun StudioPreviewCard(
                 }
             }
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = onCopy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("studio_copy_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
-                        contentColor = if (isCopied) Color.White else MaterialTheme.colorScheme.onPrimary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = if (isCopied) "Copied!" else stringResource(R.string.copy_action))
+                    Button(
+                        onClick = onCopy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_copy_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
+                            contentColor = if (isCopied) Color.White else MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isCopied) "Copied!" else stringResource(R.string.copy_action),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onShare,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_share_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.share_action),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = onRandomize,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("studio_randomize_button"),
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Casino,
-                        contentDescription = "Randomize studio combination",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Mix")
-                }
+                    OutlinedButton(
+                        onClick = onRandomize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_randomize_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Casino,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "Mix Combo", maxLines = 1, softWrap = false)
+                    }
 
-                IconButton(
-                    onClick = onExportCard,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("studio_export_card_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PhotoLibrary,
-                        contentDescription = stringResource(R.string.export_card_action),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                    IconButton(
+                        onClick = onExportCard,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_export_card_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PhotoLibrary,
+                            contentDescription = stringResource(R.string.export_card_action),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
 
-                IconButton(
-                    onClick = onShare,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("studio_share_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = stringResource(R.string.share_action),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("studio_favorite_button")
-                ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = if (isFavorite) "Remove from vault" else "Save to vault",
-                        tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_favorite_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove from vault" else "Save to vault",
+                            tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

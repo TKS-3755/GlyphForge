@@ -17,6 +17,10 @@
     <string name="save_to_vault">Save</string>
     <string name="saved_to_vault">Saved</string>
     <string name="share_action">Share</string>
+    <string name="share_chooser_title">Share nickname via</string>
+    <string name="share_chooser_bulk_title">Share %1$d nicknames via</string>
+    <string name="share_bulk_action">Share Selected</string>
+    <string name="share_error_snackbar">No compatible app found to share text</string>
     <string name="export_card_title">Export Stylized Card</string>
     <string name="export_card_action">Save Image Card</string>
     <string name="save_card_gallery_action">Save HD Card to Gallery</string>

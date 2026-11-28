@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.Tune
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -916,6 +918,7 @@ fun StyledNameCard(
     onToggleFavorite: () -> Unit,
     onCustomize: () -> Unit,
     onExportCard: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val borderBrush = if (item.isFeaturedSignature) {
@@ -1024,83 +1027,123 @@ fun StyledNameCard(
                 )
             }
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = onCopy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("copy_button_${item.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRecentlyCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
-                        contentColor = if (isRecentlyCopied) Color.White else MaterialTheme.colorScheme.onPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isRecentlyCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isRecentlyCopied) "Copied!" else stringResource(R.string.copy_action),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onCustomize,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("customize_button_${item.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = stringResource(R.string.edit_in_studio),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.edit_in_studio),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-
-                if (onExportCard != null) {
-                    IconButton(
-                        onClick = onExportCard,
+                    Button(
+                        onClick = onCopy,
                         modifier = Modifier
+                            .weight(1f)
                             .minimumInteractiveComponentSize()
-                            .testTag("export_card_button_${item.id}")
+                            .testTag("copy_button_${item.id}"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isRecentlyCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
+                            contentColor = if (isRecentlyCopied) Color.White else MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PhotoLibrary,
-                            contentDescription = stringResource(R.string.export_card_action),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (isRecentlyCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isRecentlyCopied) "Copied!" else stringResource(R.string.copy_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    if (onShare != null) {
+                        FilledTonalButton(
+                            onClick = onShare,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("share_button_${item.id}"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.share_action),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("favorite_button_${item.id}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = if (isFavorite) "Remove from vault" else "Save to vault",
-                        tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    OutlinedButton(
+                        onClick = onCustomize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("customize_button_${item.id}"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.edit_in_studio),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    if (onExportCard != null) {
+                        IconButton(
+                            onClick = onExportCard,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("export_card_button_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PhotoLibrary,
+                                contentDescription = stringResource(R.string.export_card_action),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("favorite_button_${item.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove from vault" else "Save to vault",
+                            tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -1115,6 +1158,8 @@ fun SessionHistoryPanel(
     onRecallEntry: (SessionHistoryEntry) -> Unit,
     onClearSession: () -> Unit,
     onBulkCopyEntries: (List<SessionHistoryEntry>) -> Unit = {},
+    onShareEntry: (SessionHistoryEntry) -> Unit = {},
+    onBulkShareEntries: (List<SessionHistoryEntry>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -1278,17 +1323,17 @@ fun SessionHistoryPanel(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val allSelected = selectedCount == entries.size
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             TextButton(
                                 onClick = {
@@ -1313,32 +1358,72 @@ fun SessionHistoryPanel(
                             )
                         }
 
-                        Button(
-                            onClick = {
-                                val orderedSelection = entries.filter { it.styledText in selectedStyledTexts }
-                                if (orderedSelection.isNotEmpty()) {
-                                    onBulkCopyEntries(orderedSelection)
-                                    selectedStyledTexts = emptySet()
-                                    selectionMode = false
-                                }
-                            },
-                            enabled = selectedCount > 0,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("session_bulk_copy_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (selectedCount > 0) "Copy ($selectedCount)" else "Copy",
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Button(
+                                onClick = {
+                                    val orderedSelection = entries.filter { it.styledText in selectedStyledTexts }
+                                    if (orderedSelection.isNotEmpty()) {
+                                        onBulkCopyEntries(orderedSelection)
+                                        selectedStyledTexts = emptySet()
+                                        selectionMode = false
+                                    }
+                                },
+                                enabled = selectedCount > 0,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("session_bulk_copy_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (selectedCount > 0) "Copy ($selectedCount)" else "Copy",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    val orderedSelection = entries.filter { it.styledText in selectedStyledTexts }
+                                    if (orderedSelection.isNotEmpty()) {
+                                        onBulkShareEntries(orderedSelection)
+                                        selectedStyledTexts = emptySet()
+                                        selectionMode = false
+                                    }
+                                },
+                                enabled = selectedCount > 0,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("session_bulk_share_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (selectedCount > 0) "Share ($selectedCount)" else stringResource(R.string.share_action),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -1500,6 +1585,19 @@ fun SessionHistoryPanel(
                                             imageVector = Icons.Filled.Replay,
                                             contentDescription = "Reuse ${entry.rawInput}",
                                             tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onShareEntry(entry) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("session_share_button_${idx}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Share,
+                                            contentDescription = "Share ${entry.styledText}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }

@@ -72,6 +72,8 @@ fun GeneratorScreen(
     onRecallSessionEntry: (SessionHistoryEntry) -> Unit,
     onClearSessionHistory: () -> Unit,
     onBulkCopySessionEntries: (List<SessionHistoryEntry>) -> Unit = {},
+    onShareSessionEntry: (SessionHistoryEntry) -> Unit = {},
+    onBulkShareSessionEntries: (List<SessionHistoryEntry>) -> Unit = {},
     onClanTagChange: (String) -> Unit,
     onSmartSplitToggle: (Boolean) -> Unit,
     onCopyInvisibleSpace: () -> Unit,
@@ -84,6 +86,7 @@ fun GeneratorScreen(
     onToggleFavorite: (GeneratedStyleItem) -> Unit,
     onCustomizeItem: (GeneratedStyleItem) -> Unit,
     onExportCard: (GeneratedStyleItem) -> Unit = {},
+    onShareItem: (GeneratedStyleItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -197,7 +200,9 @@ fun GeneratorScreen(
                     onCopyEntry = onCopySessionEntry,
                     onRecallEntry = onRecallSessionEntry,
                     onClearSession = onClearSessionHistory,
-                    onBulkCopyEntries = onBulkCopySessionEntries
+                    onBulkCopyEntries = onBulkCopySessionEntries,
+                    onShareEntry = onShareSessionEntry,
+                    onBulkShareEntries = onBulkShareSessionEntries
                 )
             }
 
@@ -314,7 +319,8 @@ fun GeneratorScreen(
                         onCopy = { onCopyItem(item) },
                         onToggleFavorite = { onToggleFavorite(item) },
                         onCustomize = { onCustomizeItem(item) },
-                        onExportCard = { onExportCard(item) }
+                        onExportCard = { onExportCard(item) },
+                        onShare = { onShareItem(item) }
                     )
                 }
             }

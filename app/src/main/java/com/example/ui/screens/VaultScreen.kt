@@ -88,6 +88,8 @@ fun VaultScreen(
     onRecallSessionEntry: (SessionHistoryEntry) -> Unit,
     onClearSessionHistory: () -> Unit,
     onBulkCopyNicknames: (List<String>) -> Unit = {},
+    onShareSessionEntry: (SessionHistoryEntry) -> Unit = {},
+    onBulkShareNicknames: (List<String>) -> Unit = {},
     onExportCard: (styledText: String, rawInput: String, styleTag: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -254,19 +256,18 @@ fun VaultScreen(
                     .fillMaxWidth()
                     .testTag("vault_bulk_action_bar")
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val distinctCount = currentOrderedTexts.distinct().size
                     val allSelected = distinctCount > 0 && selectedCount >= distinctCount
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         TextButton(
                             onClick = {
@@ -293,34 +294,76 @@ fun VaultScreen(
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            val orderedSelection = currentOrderedTexts
-                                .filter { it in selectedTexts }
-                                .distinct()
-                            if (orderedSelection.isNotEmpty()) {
-                                onBulkCopyNicknames(orderedSelection)
-                                selectedTexts = emptySet()
-                                selectionMode = false
-                            }
-                        },
-                        enabled = selectedCount > 0,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("vault_bulk_copy_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (selectedCount > 0) "Copy ($selectedCount)" else "Copy",
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Button(
+                            onClick = {
+                                val orderedSelection = currentOrderedTexts
+                                    .filter { it in selectedTexts }
+                                    .distinct()
+                                if (orderedSelection.isNotEmpty()) {
+                                    onBulkCopyNicknames(orderedSelection)
+                                    selectedTexts = emptySet()
+                                    selectionMode = false
+                                }
+                            },
+                            enabled = selectedCount > 0,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("vault_bulk_copy_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (selectedCount > 0) "Copy ($selectedCount)" else "Copy",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                val orderedSelection = currentOrderedTexts
+                                    .filter { it in selectedTexts }
+                                    .distinct()
+                                if (orderedSelection.isNotEmpty()) {
+                                    onBulkShareNicknames(orderedSelection)
+                                    selectedTexts = emptySet()
+                                    selectionMode = false
+                                }
+                            },
+                            enabled = selectedCount > 0,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("vault_bulk_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (selectedCount > 0) "Share ($selectedCount)" else stringResource(R.string.share_action),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -531,6 +574,19 @@ fun VaultScreen(
                                         Icon(
                                             imageVector = Icons.Filled.PhotoLibrary,
                                             contentDescription = stringResource(R.string.export_card_action),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { onShareSessionEntry(entry) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("vault_session_share_button_${index}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Share,
+                                            contentDescription = stringResource(R.string.share_action),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }

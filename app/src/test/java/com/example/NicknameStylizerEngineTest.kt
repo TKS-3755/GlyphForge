@@ -14,8 +14,11 @@ import com.example.domain.model.appendSessionHistory
 import com.example.domain.model.formatBulkNicknamesForClipboard
 import com.example.domain.model.togglePinnedClipboardItem
 import com.example.ui.export.NicknameCardExporter
+import com.example.ui.export.NicknameShareHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -314,5 +317,27 @@ class NicknameStylizerEngineTest {
         pinned = togglePinnedClipboardItem(pinned, target)
         assertEquals(MAX_PINNED_CLIPBOARD - 1, pinned.size)
         assertFalse(pinned.any { it.styledText == target.styledText })
+    }
+
+    @Test
+    fun `share payload builder preserves exact Unicode text and builds rich metadata`() {
+        assertNull(NicknameShareHelper.buildSingleSharePayload("   "))
+
+        val single = NicknameShareHelper.buildSingleSharePayload(
+            styledText = "⎯⃝ꜱᴛᴀʀ✰ɢᴀᴢᴇʀ࿐",
+            styleTag = "Starlight Orbit"
+        )
+        assertNotNull(single)
+        assertEquals("⎯⃝ꜱᴛᴀʀ✰ɢᴀᴢᴇʀ࿐", single!!.text)
+        assertEquals("⎯⃝ꜱᴛᴀʀ✰ɢᴀᴢᴇʀ࿐ (Starlight Orbit)", single.title)
+        assertEquals("GlyphForge Nickname • Starlight Orbit", single.subject)
+
+        val bulk = NicknameShareHelper.buildBulkSharePayload(
+            listOf("ꜱᴛᴀʀ", "   ", "Ƭ❂几ΠΠ⊘Y", "ꜱᴛᴀʀ")
+        )
+        assertNotNull(bulk)
+        assertEquals("ꜱᴛᴀʀ\nƬ❂几ΠΠ⊘Y", bulk!!.text)
+        assertEquals("2 GlyphForge Nicknames", bulk.title)
+        assertNull(NicknameShareHelper.buildBulkSharePayload(listOf("", " ")))
     }
 }
