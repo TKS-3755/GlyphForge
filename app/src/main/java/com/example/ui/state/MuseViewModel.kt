@@ -3,13 +3,20 @@ package com.example.ui.state
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiServiceProvider
 import com.example.ai.MuseApiException
 import com.example.ai.MuseSuggestionRaw
+import com.example.ai.MuseTemplateRaw
 import com.example.ai.NicknameMuseService
 import com.example.ai.SecureAiSecretStorage
+import com.example.data.CloudStyleRepository
 import com.example.domain.engine.NicknameStylizerEngine
+import com.example.domain.model.CloudStyleTemplate
+import com.example.domain.model.CloudTemplateSource
+import com.example.domain.model.DigitStyle
 import com.example.domain.model.GameProfile
 import com.example.domain.model.GeneratedStyleItem
 import com.example.domain.model.OverlayEffect
@@ -27,6 +34,13 @@ import java.util.UUID
 
 private const val TAG = "MuseViewModel"
 
+sealed interface TemplateCloudStatus {
+    data object Pending : TemplateCloudStatus
+    data object Submitting : TemplateCloudStatus
+    data class Saved(val docId: String) : TemplateCloudStatus
+    data class Failed(val reason: String) : TemplateCloudStatus
+}
+
 data class MuseSuggestedStyle(
     val id: String,
     val baseName: String,
@@ -34,17 +48,26 @@ data class MuseSuggestedStyle(
     val styledItem: GeneratedStyleItem
 )
 
+data class MuseGeneratedTemplate(
+    val localId: String,
+    val cloudTemplate: CloudStyleTemplate,
+    val previewItem: GeneratedStyleItem,
+    val cloudStatus: TemplateCloudStatus = TemplateCloudStatus.Pending
+)
+
 data class MuseChatMessage(
     val id: String,
     val isFromUser: Boolean,
     val text: String,
-    val suggestions: List<MuseSuggestedStyle> = emptyList()
+    val suggestions: List<MuseSuggestedStyle> = emptyList(),
+    val templates: List<MuseGeneratedTemplate> = emptyList()
 )
 
 data class MuseUiState(
     val selectedProvider: AiServiceProvider = AiServiceProvider.FIREBASE_AI,
-    val isProviderConfigured: Boolean = false,
-    val showProviderSetup: Boolean = true,
+    val isProviderConfigured: Boolean = true,
+    val showProviderSetup: Boolean = false,
+    val autoSubmitTemplates: Boolean = true,
     val providerKeyHints: Map<AiServiceProvider, String?> = emptyMap(),
     val setupError: String? = null,
     val messages: List<MuseChatMessage> = initialMessages(),
@@ -59,18 +82,22 @@ private fun initialMessages(): List<MuseChatMessage> = listOf(
     MuseChatMessage(
         id = "welcome_msg",
         isFromUser = false,
-        text = "Take a breath—finding a name that actually feels like you shouldn't feel like scrolling forever. Tell me how you want people to feel when they see your tag, or share your real name or playstyle, and we'll craft 2–3 signature options together."
+        text = "Take a breath—finding a name or building your own template shouldn't feel overwhelming. Tell me your vibe, or ask me to invent brand-new reusable glyph templates and I'll publish them straight to your Firebase catalog."
     )
 )
 
 private fun initialQuickReplies(): List<String> = listOf(
-    "Too many choices, help me pick one",
+    "Invent 2 new custom templates & save to cloud",
+    "Design a dark royal crest template with ༄ and ᭄",
     "I'm a calm silent sniper",
-    "Make my real name sound iconic",
     "Short & deadly for Free Fire"
 )
 
-class MuseViewModel(application: Application) : AndroidViewModel(application) {
+class MuseViewModel(
+    application: Application,
+    @Suppress("unused") private val userUid: String,
+    private val cloudRepository: CloudStyleRepository
+) : AndroidViewModel(application) {
 
     private val secretStorage = SecureAiSecretStorage(application.applicationContext)
     private val museService = NicknameMuseService()
@@ -78,12 +105,21 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         MuseUiState(
             selectedProvider = secretStorage.getSelectedProvider(),
-            isProviderConfigured = secretStorage.isSetupCompleted(),
-            showProviderSetup = !secretStorage.isSetupCompleted(),
+            isProviderConfigured = if (!secretStorage.getSelectedProvider().requiresApiKey) {
+                true
+            } else {
+                secretStorage.hasSecretFor(secretStorage.getSelectedProvider())
+            },
+            showProviderSetup = secretStorage.getSelectedProvider().requiresApiKey &&
+                !secretStorage.hasSecretFor(secretStorage.getSelectedProvider()),
             providerKeyHints = secretStorage.getAllMaskedHints()
         )
     )
     val uiState: StateFlow<MuseUiState> = _uiState.asStateFlow()
+
+    fun toggleAutoSubmitTemplates(enabled: Boolean) {
+        _uiState.update { it.copy(autoSubmitTemplates = enabled) }
+    }
 
     fun openProviderSetup() {
         _uiState.update {
@@ -156,6 +192,23 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun forgeNewTemplatePrompt(
+        currentBaseName: String,
+        clanTag: String,
+        smartSplit: Boolean,
+        gameFilterEnabled: Boolean,
+        selectedGame: GameProfile
+    ) {
+        sendMessage(
+            userText = "Please invent 2 original, contrasting style templates in generatedTemplates for my tag '$currentBaseName' using unique calligraphic/crest glyphs so they can be saved to Firebase.",
+            currentBaseName = currentBaseName,
+            clanTag = clanTag,
+            smartSplit = smartSplit,
+            gameFilterEnabled = gameFilterEnabled,
+            selectedGame = selectedGame
+        )
+    }
+
     fun sendMessage(
         userText: String,
         currentBaseName: String,
@@ -173,7 +226,7 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     showProviderSetup = true,
-                    setupError = "Select an AI service and save your local API key first."
+                    setupError = "Select an AI service and save your API secret first."
                 )
             }
             return
@@ -227,24 +280,46 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
+                val autoSubmit = _uiState.value.autoSubmitTemplates
+                val renderedTemplates = result.generatedTemplates.mapIndexed { idx, raw ->
+                    buildGeneratedTemplate(
+                        raw = raw,
+                        index = idx,
+                        previewBaseName = currentBaseName.ifBlank { "Stargazer" },
+                        clanTag = clanTag,
+                        smartSplit = smartSplit,
+                        gameFilterEnabled = gameFilterEnabled,
+                        selectedGame = selectedGame,
+                        initialStatus = if (autoSubmit) TemplateCloudStatus.Submitting else TemplateCloudStatus.Pending
+                    )
+                }
+
+                val assistantMsgId = UUID.randomUUID().toString()
                 val assistantMsg = MuseChatMessage(
-                    id = UUID.randomUUID().toString(),
+                    id = assistantMsgId,
                     isFromUser = false,
                     text = result.reply,
-                    suggestions = renderedSuggestions
+                    suggestions = renderedSuggestions,
+                    templates = renderedTemplates
                 )
 
                 _uiState.update {
                     it.copy(
                         messages = it.messages + assistantMsg,
                         quickReplies = result.quickReplies.ifEmpty {
-                            listOf("Make them shorter", "More aggressive vibe", "Try another angle")
+                            listOf("Invent 2 more templates", "Make them cleaner for Free Fire", "Try a darker cyber style")
                         },
                         isLoading = false,
                         errorMessage = null,
                         lastFailedPrompt = null,
                         lastErrorNeedsAuth = false
                     )
+                }
+
+                if (autoSubmit && renderedTemplates.isNotEmpty()) {
+                    renderedTemplates.forEach { tpl ->
+                        submitTemplateInternal(assistantMsgId, tpl.localId, tpl.cloudTemplate)
+                    }
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Muse request timed out", e)
@@ -282,6 +357,61 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun submitTemplateToCloud(messageId: String, templateLocalId: String) {
+        val msg = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+        val tpl = msg.templates.firstOrNull { it.localId == templateLocalId } ?: return
+        if (tpl.cloudStatus is TemplateCloudStatus.Submitting || tpl.cloudStatus is TemplateCloudStatus.Saved) {
+            return
+        }
+        updateTemplateStatus(messageId, templateLocalId, TemplateCloudStatus.Submitting)
+        viewModelScope.launch {
+            submitTemplateInternal(messageId, templateLocalId, tpl.cloudTemplate)
+        }
+    }
+
+    private suspend fun submitTemplateInternal(
+        messageId: String,
+        templateLocalId: String,
+        template: CloudStyleTemplate
+    ) {
+        val res = cloudRepository.submitStyleTemplate(template)
+        res.onSuccess { docId ->
+            updateTemplateStatus(messageId, templateLocalId, TemplateCloudStatus.Saved(docId))
+        }.onFailure { err ->
+            updateTemplateStatus(
+                messageId,
+                templateLocalId,
+                TemplateCloudStatus.Failed(err.localizedMessage ?: "Cloud submit failed")
+            )
+        }
+    }
+
+    private fun updateTemplateStatus(
+        messageId: String,
+        templateLocalId: String,
+        newStatus: TemplateCloudStatus
+    ) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { msg ->
+                    if (msg.id != messageId) {
+                        msg
+                    } else {
+                        msg.copy(
+                            templates = msg.templates.map { tpl ->
+                                if (tpl.localId == templateLocalId) {
+                                    tpl.copy(cloudStatus = newStatus)
+                                } else {
+                                    tpl
+                                }
+                            }
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     fun resetConversation() {
         museService.resetSession()
         _uiState.update {
@@ -294,6 +424,120 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
                 lastErrorNeedsAuth = false
             )
         }
+    }
+
+    private fun buildGeneratedTemplate(
+        raw: MuseTemplateRaw,
+        index: Int,
+        previewBaseName: String,
+        clanTag: String,
+        smartSplit: Boolean,
+        gameFilterEnabled: Boolean,
+        selectedGame: GameProfile,
+        initialStatus: TemplateCloudStatus
+    ): MuseGeneratedTemplate {
+        var font = NicknameStylizerEngine.fontStyles.firstOrNull { it.id == raw.fontId }
+            ?: NicknameStylizerEngine.fontStyles.first()
+        var overlay = OverlayEffect.fromId(raw.overlayId)
+        var digitStyle = DigitStyle.fromId(raw.digitStyleId)
+        val category = StyleVibeCategory.fromId(raw.categoryId)
+
+        var left = raw.leftFrame.take(16)
+        var right = raw.rightFrame.take(16)
+        var divider = raw.divider.ifEmpty { "•" }.take(12)
+
+        if (gameFilterEnabled) {
+            if (!NicknameStylizerEngine.isFontCompatible(font, selectedGame)) {
+                font = NicknameStylizerEngine.fontStyles.first { it.id == "small_caps" }
+            }
+            if (!NicknameStylizerEngine.isOverlayCompatible(overlay, selectedGame)) {
+                overlay = OverlayEffect.NONE
+            }
+            if (!selectedGame.allowsSupplementaryBlocks) {
+                digitStyle = DigitStyle.NORMAL
+            }
+            left = NicknameStylizerEngine.sanitizeForGame(left, selectedGame).sanitizedText
+            right = NicknameStylizerEngine.sanitizeForGame(right, selectedGame).sanitizedText
+            divider = NicknameStylizerEngine.sanitizeForGame(divider, selectedGame).sanitizedText
+                .ifEmpty { selectedGame.rule.spaceReplacement }
+        }
+
+        val effectiveDivider = if (gameFilterEnabled && divider == " " && !selectedGame.rule.allowsAsciiSpace) {
+            selectedGame.rule.spaceReplacement
+        } else {
+            divider
+        }
+        val effectiveClan = if (gameFilterEnabled && !selectedGame.rule.allowsAsciiSpace) {
+            clanTag.replace(" ", selectedGame.rule.spaceReplacement)
+        } else {
+            clanTag
+        }
+
+        var previewStyled = NicknameStylizerEngine.stylize(
+            input = previewBaseName,
+            font = font,
+            leftFrame = left,
+            rightFrame = right,
+            divider = effectiveDivider,
+            overlay = overlay,
+            smartSplit = smartSplit,
+            seed = 77 + index * 19,
+            clanTag = effectiveClan,
+            digitStyle = digitStyle
+        )
+        if (gameFilterEnabled && !selectedGame.rule.allowsAsciiSpace && previewStyled.contains(' ')) {
+            previewStyled = previewStyled.replace(" ", selectedGame.rule.spaceReplacement)
+        }
+
+        val compat = NicknameStylizerEngine.checkCompatibility(
+            text = previewStyled,
+            game = selectedGame,
+            isFilterActive = gameFilterEnabled
+        )
+
+        val slug = raw.title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24)
+        val docId = "muse_${slug}_${UUID.randomUUID().toString().take(8)}"
+        val cloudTemplate = CloudStyleTemplate(
+            id = docId,
+            title = raw.title.take(64),
+            fontId = font.id,
+            leftFrame = left,
+            rightFrame = right,
+            divider = effectiveDivider,
+            overlayId = overlay.id,
+            digitStyleId = digitStyle.id,
+            categoryId = category.id,
+            source = CloudTemplateSource.MUSE.id,
+            description = raw.description.take(240),
+            featuredSignature = true,
+            sortOrder = 5
+        )
+
+        val previewItem = GeneratedStyleItem(
+            id = "tpl_$docId",
+            presetTitle = cloudTemplate.title,
+            styledText = previewStyled,
+            fontStyleId = font.id,
+            leftFrame = left,
+            rightFrame = right,
+            divider = effectiveDivider,
+            overlay = overlay,
+            category = category,
+            utf16Length = compat.utf16Length,
+            graphemeLength = compat.graphemeLength,
+            compatibility = compat,
+            isFeaturedSignature = true,
+            templateId = docId,
+            templateSource = CloudTemplateSource.MUSE,
+            templateDescription = cloudTemplate.description
+        )
+
+        return MuseGeneratedTemplate(
+            localId = docId,
+            cloudTemplate = cloudTemplate,
+            previewItem = previewItem,
+            cloudStatus = initialStatus
+        )
     }
 
     private fun buildSuggestedStyle(
@@ -381,5 +625,16 @@ class MuseViewModel(application: Application) : AndroidViewModel(application) {
             whyItFits = raw.whyItFits,
             styledItem = item
         )
+    }
+
+    class Factory(
+        private val application: Application,
+        private val userUid: String,
+        private val cloudRepository: CloudStyleRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MuseViewModel(application, userUid, cloudRepository) as T
+        }
     }
 }

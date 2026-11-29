@@ -2,6 +2,8 @@ package com.example
 
 import com.example.domain.engine.NicknameStylizerEngine
 import com.example.domain.model.CaseTransform
+import com.example.domain.model.CloudStyleTemplate
+import com.example.domain.model.CloudTemplateSource
 import com.example.domain.model.DigitStyle
 import com.example.domain.model.GameProfile
 import com.example.domain.model.MAX_PINNED_CLIPBOARD
@@ -339,5 +341,142 @@ class NicknameStylizerEngineTest {
         assertEquals("ꜱᴛᴀʀ\nƬ❂几ΠΠ⊘Y", bulk!!.text)
         assertEquals("2 GlyphForge Nicknames", bulk.title)
         assertNull(NicknameShareHelper.buildBulkSharePayload(listOf("", " ")))
+    }
+
+    @Test
+    fun `calligraphic wing and swirl glyphs integrate into frames, dividers, symbols, and game-safe feed`() {
+        val newGlyphs = listOf("᭄", "༄", "꧅", "෴", "༒", "々", "✦", "◈")
+        assertTrue(NicknameStylizerEngine.quickSymbols.containsAll(newGlyphs))
+
+        val balineseFrame = NicknameStylizerEngine.framePresets.firstOrNull { it.id == "tibetan_wing" }
+        assertNotNull(balineseFrame)
+        assertEquals("༄", balineseFrame!!.left)
+        assertEquals("᭄", balineseFrame.right)
+
+        val baliDivider = NicknameStylizerEngine.dividerSymbols.firstOrNull { it.id == "balinese_swirl" }
+        assertNotNull(baliDivider)
+        assertEquals("᭄", baliDivider!!.symbol)
+
+        // Calligraphic frames without combining marks pass both Free Fire and PUBG/BGMI glyph checks
+        listOf("balinese_tail", "tibetan_wing", "royal_bali_wings", "javanese_crest", "sinhala_loop", "clan_noma")
+            .forEach { frameId ->
+                val frame = NicknameStylizerEngine.framePresets.first { it.id == frameId }
+                assertTrue("$frameId should be Free Fire glyph-safe", NicknameStylizerEngine.isFrameCompatible(frame, GameProfile.FREE_FIRE))
+                assertTrue("$frameId should be PUBG glyph-safe", NicknameStylizerEngine.isFrameCompatible(frame, GameProfile.BGMI_PUBG))
+            }
+
+        val orbitBali = NicknameStylizerEngine.framePresets.first { it.id == "orbit_bali" }
+        assertTrue(NicknameStylizerEngine.isFrameCompatible(orbitBali, GameProfile.FREE_FIRE))
+        assertFalse(NicknameStylizerEngine.isFrameCompatible(orbitBali, GameProfile.BGMI_PUBG))
+
+        NicknameStylizerEngine.clearCache()
+        val feed = NicknameStylizerEngine.generateInstantFeed(
+            input = "Star",
+            smartSplit = true,
+            seed = 42,
+            gameFilter = GameProfile.FREE_FIRE,
+            gameFilterEnabled = true,
+            vibeFilter = StyleVibeCategory.ALL
+        )
+        assertTrue(feed.items.any { it.styledText.contains("᭄") })
+    }
+
+    @Test
+    fun `cloud template create map matches strict 15 firestore keys and enforces bounds`() {
+        val template = CloudStyleTemplate(
+            id = "muse_test_doc",
+            title = "A".repeat(80),
+            fontId = "small_caps",
+            leftFrame = "༄".repeat(25),
+            rightFrame = "᭄".repeat(25),
+            divider = "◈".repeat(20),
+            overlayId = "unknown_overlay",
+            digitStyleId = "unknown_digit",
+            categoryId = "all",
+            source = "muse",
+            description = "D".repeat(300),
+            featuredSignature = true,
+            sortOrder = -50
+        )
+
+        val payload = template.toCreateMap(ownerUid = "uid_123")
+        val expectedKeys = setOf(
+            "userId", "title", "fontId", "leftFrame", "rightFrame", "divider",
+            "overlayId", "digitStyleId", "categoryId", "source", "description",
+            "featuredSignature", "sortOrder", "createdAt", "updatedAt"
+        )
+        assertEquals(15, payload.size)
+        assertEquals(expectedKeys, payload.keys)
+        assertFalse(payload.containsKey("id"))
+        assertEquals("uid_123", payload["userId"])
+        assertEquals(64, (payload["title"] as String).length)
+        assertEquals(16, (payload["leftFrame"] as String).length)
+        assertEquals(16, (payload["rightFrame"] as String).length)
+        assertEquals(12, (payload["divider"] as String).length)
+        assertEquals("none", payload["overlayId"])
+        assertEquals("super", payload["digitStyleId"])
+        assertEquals("signature", payload["categoryId"])
+        assertEquals("muse", payload["source"])
+        assertEquals(240, (payload["description"] as String).length)
+        assertEquals(0, payload["sortOrder"])
+    }
+
+    @Test
+    fun `cloud feed orders Muse templates before Studio and Curated templates`() {
+        val templates = listOf(
+            CloudStyleTemplate(
+                id = "curated_1",
+                title = "Curated Crown",
+                fontId = "small_caps",
+                leftFrame = "亗",
+                rightFrame = "亗",
+                divider = "•",
+                categoryId = "pro_sweat",
+                source = CloudTemplateSource.CURATED.id,
+                sortOrder = 100
+            ),
+            CloudStyleTemplate(
+                id = "studio_1",
+                title = "Studio Nova",
+                fontId = "clean_title",
+                leftFrame = "『",
+                rightFrame = "』",
+                divider = "×",
+                categoryId = "signature",
+                source = CloudTemplateSource.STUDIO.id,
+                sortOrder = 10
+            ),
+            CloudStyleTemplate(
+                id = "muse_1",
+                title = "Muse Orbit",
+                fontId = "small_caps",
+                leftFrame = "༄",
+                rightFrame = "᭄",
+                divider = "✦",
+                categoryId = "royal",
+                source = CloudTemplateSource.MUSE.id,
+                description = "Forged by GlyphMuse",
+                sortOrder = 5
+            )
+        )
+
+        NicknameStylizerEngine.clearCache()
+        val result = NicknameStylizerEngine.generateInstantFeed(
+            input = "ShadowFox",
+            smartSplit = true,
+            seed = 42,
+            gameFilter = GameProfile.FREE_FIRE,
+            gameFilterEnabled = false,
+            vibeFilter = StyleVibeCategory.ALL,
+            cloudTemplates = templates,
+            includeDynamicCombos = false
+        )
+
+        assertEquals(3, result.items.size)
+        assertEquals(CloudTemplateSource.MUSE, result.items[0].templateSource)
+        assertEquals("muse_1", result.items[0].templateId)
+        assertEquals("Forged by GlyphMuse", result.items[0].templateDescription)
+        assertEquals(CloudTemplateSource.STUDIO, result.items[1].templateSource)
+        assertEquals(CloudTemplateSource.CURATED, result.items[2].templateSource)
     }
 }

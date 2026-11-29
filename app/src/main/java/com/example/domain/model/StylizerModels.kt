@@ -1,5 +1,12 @@
 package com.example.domain.model
 
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
 data class UnicodeRangeRule(
     val startCodePoint: Int,
     val endCodePoint: Int,
@@ -106,7 +113,6 @@ enum class GameProfile(
         )
     );
 
-    // Convenience accessors preserving clean API
     val maxUtf16Length: Int get() = rule.maxUtf16Length
     val allowsSupplementaryBlocks: Boolean get() = rule.allowsSupplementaryBlocks
     val allowsEmojis: Boolean get() = rule.allowsEmojis
@@ -119,7 +125,13 @@ enum class StyleVibeCategory(val id: String, val label: String) {
     PRO_SWEAT("pro_sweat", "Pro / Clan"),
     ROYAL("royal", "Royal & Wings"),
     KAOMOJI("kaomoji", "Kaomoji"),
-    AESTHETIC("aesthetic", "Aesthetic / Bio")
+    AESTHETIC("aesthetic", "Aesthetic / Bio");
+
+    companion object {
+        fun fromId(id: String?): StyleVibeCategory {
+            return entries.firstOrNull { it.id == id && it != ALL } ?: SIGNATURE
+        }
+    }
 }
 
 enum class FrameCategory(val label: String) {
@@ -136,7 +148,13 @@ enum class DigitStyle(val id: String, val label: String) {
     SUBSCRIPT("sub", "₁₂₃"),
     BOLD_SANS("bold", "𝟭𝟮𝟯"),
     DOUBLE_STRUCK("double", "𝟙𝟚𝟛"),
-    CIRCLED("circled", "①②③")
+    CIRCLED("circled", "①②③");
+
+    companion object {
+        fun fromId(id: String?): DigitStyle {
+            return entries.firstOrNull { it.id == id } ?: SUPERSCRIPT
+        }
+    }
 }
 
 enum class CaseTransform(val id: String, val label: String) {
@@ -188,7 +206,107 @@ enum class OverlayEffect(
     UNDERLINE("under", "Under ̲", "\u0332"),
     SLASH("slash", "Slash ̷", "\u0337"),
     CIRCLE("circle", "Bubble ⃝", "\u20DD"),
-    DOUBLE_LINE("double", "Double ̳", "\u0333")
+    DOUBLE_LINE("double", "Double ̳", "\u0333");
+
+    companion object {
+        fun fromId(id: String?): OverlayEffect {
+            return entries.firstOrNull { it.id == id } ?: NONE
+        }
+    }
+}
+
+enum class CloudTemplateSource(val id: String, val label: String) {
+    CURATED("curated", "Curated"),
+    MUSE("muse", "Muse AI"),
+    STUDIO("studio", "Studio");
+
+    companion object {
+        fun fromId(id: String?): CloudTemplateSource {
+            return entries.firstOrNull { it.id == id } ?: CURATED
+        }
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudStyleTemplate(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "Custom Style",
+    val fontId: String = "small_caps",
+    val leftFrame: String = "",
+    val rightFrame: String = "",
+    val divider: String = "•",
+    val overlayId: String = "none",
+    val digitStyleId: String = "super",
+    val categoryId: String = "signature",
+    val source: String = "curated",
+    val description: String = "",
+    val featuredSignature: Boolean = false,
+    val sortOrder: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val vibeCategory: StyleVibeCategory
+        get() = StyleVibeCategory.fromId(categoryId)
+
+    val overlayEffect: OverlayEffect
+        get() = OverlayEffect.fromId(overlayId)
+
+    val digitStyle: DigitStyle
+        get() = DigitStyle.fromId(digitStyleId)
+
+    val templateSource: CloudTemplateSource
+        get() = CloudTemplateSource.fromId(source)
+
+    fun toCreateMap(ownerUid: String): Map<String, Any> {
+        val safeTitle = title.trim().ifBlank { "Custom Style" }.take(64)
+        val safeFont = fontId.trim().ifBlank { "small_caps" }.take(32)
+        val safeLeft = leftFrame.take(16)
+        val safeRight = rightFrame.take(16)
+        val safeDivider = divider.take(12)
+        val safeOverlay = OverlayEffect.fromId(overlayId).id
+        val safeDigits = DigitStyle.fromId(digitStyleId).id
+        val safeCategory = StyleVibeCategory.fromId(categoryId).id
+        val safeSource = CloudTemplateSource.fromId(source).id
+        val safeDescription = description.trim().take(240)
+        val safeSortOrder = sortOrder.coerceIn(0, 100000)
+
+        return mapOf(
+            "userId" to ownerUid,
+            "title" to safeTitle,
+            "fontId" to safeFont,
+            "leftFrame" to safeLeft,
+            "rightFrame" to safeRight,
+            "divider" to safeDivider,
+            "overlayId" to safeOverlay,
+            "digitStyleId" to safeDigits,
+            "categoryId" to safeCategory,
+            "source" to safeSource,
+            "description" to safeDescription,
+            "featuredSignature" to featuredSignature,
+            "sortOrder" to safeSortOrder,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudUserPreferences(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val smartSplitEnabled: Boolean = true,
+    val gameFilterEnabled: Boolean = false,
+    val selectedGameId: String = GameProfile.FREE_FIRE.id,
+    val darkThemeEnabled: Boolean = true,
+    val clanTag: String = "",
+    val templatesSeededVersion: Int = 0,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val gameProfile: GameProfile
+        get() = GameProfile.entries.firstOrNull { it.id == selectedGameId } ?: GameProfile.FREE_FIRE
 }
 
 data class CompatibilityReport(
@@ -230,7 +348,10 @@ data class GeneratedStyleItem(
     val utf16Length: Int,
     val graphemeLength: Int,
     val compatibility: CompatibilityReport,
-    val isFeaturedSignature: Boolean = false
+    val isFeaturedSignature: Boolean = false,
+    val templateId: String? = null,
+    val templateSource: CloudTemplateSource = CloudTemplateSource.CURATED,
+    val templateDescription: String = ""
 )
 
 data class SavedNickname(

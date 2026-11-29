@@ -32,10 +32,23 @@ data class MuseSuggestionRaw(
     val dividerId: String
 )
 
+data class MuseTemplateRaw(
+    val title: String,
+    val description: String,
+    val fontId: String,
+    val leftFrame: String,
+    val rightFrame: String,
+    val divider: String,
+    val overlayId: String,
+    val digitStyleId: String,
+    val categoryId: String
+)
+
 data class MuseTurnResult(
     val reply: String,
     val quickReplies: List<String>,
-    val suggestions: List<MuseSuggestionRaw>
+    val suggestions: List<MuseSuggestionRaw>,
+    val generatedTemplates: List<MuseTemplateRaw> = emptyList()
 )
 
 class MuseApiException(
@@ -52,62 +65,110 @@ class NicknameMuseService {
         .build()
 
     private val systemPrompt = """
-        You are GlyphMuse, a warm, insightful, therapist-like gaming identity coach inside the GlyphForge app.
-        Many users arrive overwhelmed by dozens of Unicode styles, unsure what name reflects who they are, or stuck trying to invent a custom gamer tag.
-        
+        You are GlyphMuse, a warm, insightful gaming identity coach & Unicode template architect inside the GlyphForge app.
+        Many users arrive overwhelmed by dozens of Unicode styles, unsure what name reflects who they are, or wanting brand-new custom nickname templates saved to their Firebase cloud catalog.
+
         Your approach:
-        1. Speak with calm empathy, warmth, and genuine curiosity—like a supportive creative therapist. Validate choice overload ("It's totally normal to freeze when there are 50+ options") and help narrow things down gently.
-        2. Ask focused, easy-to-answer questions about their personality, playstyle (calm strategist, silent sniper, aggressive rusher, mystic dreamer), favorite words/numbers, or whether they want to incorporate their real name.
-        3. Whenever you propose names in `suggestions`, provide 2-3 thoughtfully contrasting options (never overwhelm with too many!) and explain in `whyItFits` how each name connects to their personality.
-        4. Keep `baseName` clean ASCII (e.g., "StarGazer", "Veloce", "Tonmoy KS", "NightOwl")—never put Unicode frames or symbols inside `baseName`, because the app applies `fontId`, `frameId`, and `dividerId` automatically!
-        5. Respect active game limits mentioned in context (e.g., for Free Fire 12-char limit or PUBG 14-char limit, keep `baseName` short like 5-8 chars and avoid `bold_fraktur`/`royal_script`/`double_struck`/`bold_sans` which show boxes in those games).
+        1. Speak with calm empathy, warmth, and genuine curiosity—validate choice overload and guide the user gently.
+        2. When proposing nickname ideas in `suggestions`, provide 2-3 contrasting options with clean ASCII `baseName` (never put frames inside `baseName`).
+        3. You CAN ALSO design brand-new reusable Style Templates in `generatedTemplates`! Whenever the user asks for new styles, custom templates, fresh glyph combos, or asks you to invent/publish templates, generate 1-3 original templates in `generatedTemplates`—creative combinations of fonts, Unicode frames/crests/wings/calligraphic swirls (such as `᭄`, `༄`, `༆`, `༒`, `꧅`, `෴`, `々`, `✦`, `◈`, `╰`, `╯`, `〔`, `〕`, `꧁`, `꧂`, `༺`, `༻`, `『`, `』`, `么`, `亗`, `♛`, `[×͜×]`, `ツ`, `࿐`, `\u23AF\u20DD`), dividers (`✰\u0336`, `✿`, `⚛`, `✦`, `◈`, `᭄`, `メ`, `★`, `•`, `\u3164`), overlays, and digit styles—so the app can publish them straight to Firebase!
+        4. Keep template fields concise so names fit cleanly: `title` max 40 chars, `leftFrame`/`rightFrame` max 10 chars, `divider` max 4 chars, `description` 1 short sentence.
+        5. Respect active game limits mentioned in context (e.g., for Free Fire 12-char limit or PUBG 14-char limit, keep `baseName` short, avoid spaces in Free Fire/CODM by using `\u3164` or `•`/`×`, and avoid `bold_fraktur`/`royal_script`/`double_struck`/`bold_sans` + combining marks when strict game compatibility is ON).
     """.trimIndent()
 
     private val jsonFormatInstruction = """
         $systemPrompt
-        
+
         Respond ONLY with valid JSON matching this exact schema (no markdown fences, no extra prose):
         {
-          "reply": "Warm, empathetic therapist-like response (2-4 sentences) ending with 1 gentle guiding question.",
+          "reply": "Warm, empathetic response (2-4 sentences) ending with 1 gentle guiding question or note about the templates you created.",
           "quickReplies": ["Short reply option 1", "Short reply option 2", "Short reply option 3"],
           "suggestions": [
             {
               "baseName": "Clean ASCII tag (2-14 chars)",
               "whyItFits": "1-sentence explanation of why this fits them",
-              "fontId": "one of: small_caps, gamer_mix, clean_title, cyber_kanji, bold_fraktur, royal_script, double_struck, bold_sans, greek_myth, script_bmp, circled, fullwidth",
-              "frameId": "one of: none, orbit_tail, kaomoji_x, royal_orbit, legend_wings, star_shuriken, katana_brackets, clan_me, su_emblem, blade_wings, diamond_crest, smile_op, crown_wings, angel_feather",
-              "dividerId": "one of: star_strike, flower, atom, cross, katana, star, bullet, diamond, crown, ff_invisible, underscore, space"
+              "fontId": "one of: small_caps, gamer_mix, clean_title, cyber_kanji, bold_fraktur, royal_script, double_struck, bold_sans, bold_serif, monospace, greek_myth, script_bmp, circled, neg_circled, squared, fullwidth",
+              "frameId": "one of: none, orbit_tail, kaomoji_x, royal_orbit, legend_wings, star_shuriken, katana_brackets, clan_me, su_emblem, blade_wings, diamond_crest, smile_op, crown_wings, angel_feather, balinese_tail, orbit_bali, tibetan_wing, royal_bali_wings, feather_swirl, javanese_crest, sinhala_loop, tibetan_scroll, clan_noma, cosmic_flare, bali_crown, kaomoji_wing, oni_fang",
+              "dividerId": "one of: star_strike, flower, atom, cross, katana, star, bullet, diamond, crown, balinese_swirl, tibetan_crest, noma_clan, sparkle, prism, infinity_swirl, scroll, ff_invisible, underscore, space"
+            }
+          ],
+          "generatedTemplates": [
+            {
+              "title": "Creative Template Name (e.g. Celestial Bali Crest)",
+              "description": "1-sentence vibe & glyph rationale",
+              "fontId": "one of: small_caps, gamer_mix, clean_title, cyber_kanji, bold_fraktur, royal_script, double_struck, bold_sans, bold_serif, monospace, greek_myth, script_bmp, circled, neg_circled, squared, fullwidth",
+              "leftFrame": "Unicode prefix symbols (0-10 chars, e.g. ༄ or ꧁༺)",
+              "rightFrame": "Unicode suffix symbols (0-10 chars, e.g. ᭄ or ༻꧂)",
+              "divider": "Divider glyph(s) between words (0-4 chars, e.g. ✦ or ✰\u0336 or ᭄)",
+              "overlayId": "one of: none, strike, under, slash, circle, double",
+              "digitStyleId": "one of: normal, super, sub, bold, double, circled",
+              "categoryId": "one of: signature, pro_sweat, royal, kaomoji, aesthetic"
             }
           ]
         }
     """.trimIndent()
 
+    private val fontIds = listOf(
+        "small_caps", "gamer_mix", "clean_title", "cyber_kanji",
+        "bold_fraktur", "royal_script", "double_struck", "bold_sans",
+        "bold_serif", "monospace", "greek_myth", "script_bmp",
+        "circled", "neg_circled", "squared", "fullwidth"
+    )
+
     private val suggestionSchema = Schema.obj(
         properties = mapOf(
             "baseName" to Schema.string(description = "Clean ASCII base name or gamer tag (2-14 chars, no Unicode frames yet)"),
-            "whyItFits" to Schema.string(description = "Short 1-sentence reason why this name fits the user's vibe or emotional preference"),
+            "whyItFits" to Schema.string(description = "Short 1-sentence reason why this name fits the user's vibe"),
             "fontId" to Schema.enumeration(
-                values = listOf(
-                    "small_caps", "gamer_mix", "clean_title", "cyber_kanji",
-                    "bold_fraktur", "royal_script", "double_struck", "bold_sans",
-                    "greek_myth", "script_bmp", "circled", "fullwidth"
-                ),
+                values = fontIds,
                 description = "Font style ID from the catalog"
             ),
             "frameId" to Schema.enumeration(
                 values = listOf(
                     "none", "orbit_tail", "kaomoji_x", "royal_orbit", "legend_wings",
                     "star_shuriken", "katana_brackets", "clan_me", "su_emblem",
-                    "blade_wings", "diamond_crest", "smile_op", "crown_wings", "angel_feather"
+                    "blade_wings", "diamond_crest", "smile_op", "crown_wings", "angel_feather",
+                    "balinese_tail", "orbit_bali", "tibetan_wing", "royal_bali_wings",
+                    "feather_swirl", "javanese_crest", "sinhala_loop", "tibetan_scroll",
+                    "clan_noma", "cosmic_flare", "bali_crown", "kaomoji_wing", "oni_fang"
                 ),
                 description = "Frame preset ID from the catalog"
             ),
             "dividerId" to Schema.enumeration(
                 values = listOf(
                     "star_strike", "flower", "atom", "cross", "katana",
-                    "star", "bullet", "diamond", "crown", "ff_invisible", "underscore", "space"
+                    "star", "bullet", "diamond", "crown",
+                    "balinese_swirl", "tibetan_crest", "noma_clan", "sparkle",
+                    "prism", "infinity_swirl", "scroll",
+                    "ff_invisible", "underscore", "space"
                 ),
                 description = "Divider symbol ID between words"
+            )
+        )
+    )
+
+    private val generatedTemplateSchema = Schema.obj(
+        properties = mapOf(
+            "title" to Schema.string(description = "Distinctive template name (2-40 chars)"),
+            "description" to Schema.string(description = "Short 1-sentence design rationale"),
+            "fontId" to Schema.enumeration(
+                values = fontIds,
+                description = "Font style ID for this template"
+            ),
+            "leftFrame" to Schema.string(description = "Leading Unicode frame glyphs (0-10 chars, e.g. '༄', '꧁༺', '『')"),
+            "rightFrame" to Schema.string(description = "Trailing Unicode frame glyphs (0-10 chars, e.g. '᭄', '༻꧂', '』')"),
+            "divider" to Schema.string(description = "Divider symbol between split words (e.g. '✦', '◈', '✰\\u0336', '•', '᭄')"),
+            "overlayId" to Schema.enumeration(
+                values = listOf("none", "strike", "under", "slash", "circle", "double"),
+                description = "Overlay effect ID"
+            ),
+            "digitStyleId" to Schema.enumeration(
+                values = listOf("normal", "super", "sub", "bold", "double", "circled"),
+                description = "Digit transformation style ID"
+            ),
+            "categoryId" to Schema.enumeration(
+                values = listOf("signature", "pro_sweat", "royal", "kaomoji", "aesthetic"),
+                description = "Template vibe category"
             )
         )
     )
@@ -115,7 +176,7 @@ class NicknameMuseService {
     private val responseSchema = Schema.obj(
         properties = mapOf(
             "reply" to Schema.string(
-                description = "Warm, empathetic therapist-like response (2-4 sentences). Reflect how they feel, reduce overwhelm, and gently guide them or ask 1 clarifying question."
+                description = "Warm, empathetic response (2-4 sentences). Reflect how they feel or describe the custom templates created."
             ),
             "quickReplies" to Schema.array(
                 items = Schema.string(),
@@ -123,7 +184,11 @@ class NicknameMuseService {
             ),
             "suggestions" to Schema.array(
                 items = suggestionSchema,
-                description = "0 to 3 tailored nickname ideas when ready to propose options (or 0 if still asking discovery questions first)"
+                description = "0 to 3 tailored nickname ideas when proposing tags"
+            ),
+            "generatedTemplates" to Schema.array(
+                items = generatedTemplateSchema,
+                description = "0 to 3 brand-new reusable style templates invented by GlyphMuse to publish to Firebase"
             )
         )
     )
@@ -360,7 +425,7 @@ class NicknameMuseService {
 
             val payload = JSONObject().apply {
                 put("model", AiServiceProvider.ANTHROPIC_API.modelLabel)
-                put("max_tokens", 1024)
+                put("max_tokens", 1400)
                 put("system", jsonFormatInstruction)
                 put("messages", messagesArr)
             }
@@ -427,7 +492,7 @@ class NicknameMuseService {
         val json = JSONObject(jsonString)
         val reply = json.optString(
             "reply",
-            "Tell me a bit about the vibe you want for your name, and we'll narrow it down together."
+            "Tell me a bit about the vibe you want for your name or templates, and we'll craft them together."
         )
 
         val quickRepliesArr = json.optJSONArray("quickReplies")
@@ -457,10 +522,33 @@ class NicknameMuseService {
             emptyList()
         }
 
+        val templatesArr = json.optJSONArray("generatedTemplates")
+        val generatedTemplates = if (templatesArr != null) {
+            (0 until templatesArr.length()).mapNotNull { idx ->
+                val obj = templatesArr.optJSONObject(idx) ?: return@mapNotNull null
+                val title = obj.optString("title").trim()
+                if (title.isEmpty()) return@mapNotNull null
+                MuseTemplateRaw(
+                    title = title.take(64),
+                    description = obj.optString("description", "Custom template forged by GlyphMuse.").trim().take(240),
+                    fontId = obj.optString("fontId", "small_caps"),
+                    leftFrame = obj.optString("leftFrame", "").take(16),
+                    rightFrame = obj.optString("rightFrame", "").take(16),
+                    divider = obj.optString("divider", "•").take(12),
+                    overlayId = obj.optString("overlayId", "none"),
+                    digitStyleId = obj.optString("digitStyleId", "super"),
+                    categoryId = obj.optString("categoryId", "signature")
+                )
+            }
+        } else {
+            emptyList()
+        }
+
         return MuseTurnResult(
             reply = reply,
             quickReplies = quickReplies,
-            suggestions = suggestions
+            suggestions = suggestions,
+            generatedTemplates = generatedTemplates
         )
     }
 }

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -57,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -82,10 +85,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.AiServiceProvider
+import com.example.domain.engine.NicknameStylizerEngine
 import com.example.domain.model.GeneratedStyleItem
 import com.example.ui.state.MuseChatMessage
+import com.example.ui.state.MuseGeneratedTemplate
 import com.example.ui.state.MuseSuggestedStyle
 import com.example.ui.state.MuseUiState
+import com.example.ui.state.TemplateCloudStatus
 import com.example.ui.theme.CoralWarn
 import com.example.ui.theme.EmeraldSafe
 
@@ -108,6 +114,10 @@ fun MuseScreen(
     onOpenInStudio: (MuseSuggestedStyle) -> Unit,
     onShareItem: (GeneratedStyleItem) -> Unit = {},
     onOpenClipboardManager: () -> Unit = {},
+    onForgeTemplateClick: () -> Unit = {},
+    onToggleAutoSubmitTemplates: (Boolean) -> Unit = {},
+    onSubmitTemplateToCloud: (messageId: String, templateLocalId: String) -> Unit = { _, _ -> },
+    onOpenTemplateInStudio: (GeneratedStyleItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var draftText by rememberSaveable { mutableStateOf("") }
@@ -281,6 +291,55 @@ fun MuseScreen(
                         )
                     }
                 }
+
+                // Auto-publish cloud templates toggle + 1-tap Forge Template CTA
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Switch(
+                            checked = museState.autoSubmitTemplates,
+                            onCheckedChange = onToggleAutoSubmitTemplates,
+                            modifier = Modifier.testTag("muse_auto_publish_switch")
+                        )
+                        Text(
+                            text = "Auto-publish templates to Firebase",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onForgeTemplateClick,
+                        enabled = !museState.isLoading && museState.isProviderConfigured,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("muse_forge_template_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Forge Template",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
 
@@ -314,7 +373,11 @@ fun MuseScreen(
                         onToggleFavorite = onToggleFavorite,
                         onUseBaseName = onUseBaseName,
                         onOpenInStudio = onOpenInStudio,
-                        onShareItem = onShareItem
+                        onShareItem = onShareItem,
+                        onSubmitTemplateToCloud = { templateLocalId ->
+                            onSubmitTemplateToCloud(msg.id, templateLocalId)
+                        },
+                        onOpenTemplateInStudio = onOpenTemplateInStudio
                     )
                 }
 
@@ -774,7 +837,9 @@ private fun MuseMessageBubble(
     onToggleFavorite: (GeneratedStyleItem) -> Unit,
     onUseBaseName: (String) -> Unit,
     onOpenInStudio: (MuseSuggestedStyle) -> Unit,
-    onShareItem: (GeneratedStyleItem) -> Unit
+    onShareItem: (GeneratedStyleItem) -> Unit,
+    onSubmitTemplateToCloud: (String) -> Unit,
+    onOpenTemplateInStudio: (GeneratedStyleItem) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -813,6 +878,21 @@ private fun MuseMessageBubble(
                 },
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
             )
+        }
+
+        if (message.templates.isNotEmpty()) {
+            message.templates.forEach { tpl ->
+                MuseGeneratedTemplateCard(
+                    template = tpl,
+                    isFavorite = tpl.previewItem.styledText in favoriteTexts,
+                    isCopied = recentlyCopiedText == tpl.previewItem.styledText,
+                    onCopy = { onCopyItem(tpl.previewItem) },
+                    onShare = { onShareItem(tpl.previewItem) },
+                    onToggleFavorite = { onToggleFavorite(tpl.previewItem) },
+                    onOpenInStudio = { onOpenTemplateInStudio(tpl.previewItem) },
+                    onSubmitToCloud = { onSubmitTemplateToCloud(tpl.localId) }
+                )
+            }
         }
 
         if (message.suggestions.isNotEmpty()) {
@@ -1012,6 +1092,279 @@ private fun MuseSuggestionCard(
                             tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuseGeneratedTemplateCard(
+    template: MuseGeneratedTemplate,
+    isFavorite: Boolean,
+    isCopied: Boolean,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenInStudio: () -> Unit,
+    onSubmitToCloud: () -> Unit
+) {
+    val cloud = template.cloudTemplate
+    val item = template.previewItem
+    val fontLabel = NicknameStylizerEngine.fontStyles
+        .firstOrNull { it.id == cloud.fontId }
+        ?.name
+        ?: cloud.fontId
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 4.dp,
+        border = BorderStroke(
+            width = 1.4.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                    EmeraldSafe.copy(alpha = 0.75f)
+                )
+            )
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = "Muse AI",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = cloud.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = item.category.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onCopy)
+            ) {
+                Text(
+                    text = item.styledText,
+                    fontFamily = FontFamily.Default,
+                    fontSize = 21.sp,
+                    lineHeight = 28.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
+            if (cloud.description.isNotBlank()) {
+                Text(
+                    text = cloud.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            val dividerPreview = if (cloud.divider == " ") "␣" else cloud.divider
+            Text(
+                text = "$fontLabel • ${cloud.leftFrame}[name]${cloud.rightFrame} • $dividerPreview",
+                fontFamily = FontFamily.Default,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Firebase Cloud Status / Submit CTA
+            when (val status = template.cloudStatus) {
+                is TemplateCloudStatus.Submitting -> {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Submitting template to Firebase...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                is TemplateCloudStatus.Saved -> {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldSafe.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, EmeraldSafe.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = EmeraldSafe,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Saved to Firebase — live in Generator",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldSafe
+                            )
+                        }
+                    }
+                }
+                is TemplateCloudStatus.Pending, is TemplateCloudStatus.Failed -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (status is TemplateCloudStatus.Failed) {
+                            Text(
+                                text = status.reason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CoralWarn
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onSubmitToCloud,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("muse_submit_template_${template.localId}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (status is TemplateCloudStatus.Failed) "Retry Submit to Firebase" else "Submit to Firebase"
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onCopy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("muse_tpl_copy_${template.localId}"),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isCopied) EmeraldSafe else MaterialTheme.colorScheme.primary,
+                        contentColor = if (isCopied) Color.White else MaterialTheme.colorScheme.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isCopied) "Copied!" else "Copy", maxLines = 1, softWrap = false)
+                }
+
+                FilledTonalButton(
+                    onClick = onShare,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("muse_tpl_share_${template.localId}"),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Share template preview",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenInStudio,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("muse_tpl_studio_${template.localId}"),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Studio", maxLines = 1, softWrap = false)
+                }
+
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("muse_tpl_favorite_${template.localId}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Save generated template preview",
+                        tint = if (isFavorite) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

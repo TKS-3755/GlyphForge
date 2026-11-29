@@ -2,10 +2,16 @@ package com.example.ui.state
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.VaultRepository
+import com.example.data.CloudStreamState
+import com.example.data.CloudStyleRepository
 import com.example.domain.engine.NicknameStylizerEngine
 import com.example.domain.model.CaseTransform
+import com.example.domain.model.CloudStyleTemplate
+import com.example.domain.model.CloudTemplateSource
+import com.example.domain.model.CloudUserPreferences
 import com.example.domain.model.CompatibilityReport
 import com.example.domain.model.DigitStyle
 import com.example.domain.model.FrameCategory
@@ -17,8 +23,8 @@ import com.example.domain.model.SavedNickname
 import com.example.domain.model.SessionHistoryEntry
 import com.example.domain.model.StyleVibeCategory
 import com.example.domain.model.UnicodeFontStyle
-import com.example.domain.model.appendSessionHistory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +42,7 @@ import kotlin.random.Random
 
 data class AppBootState(
     val isReady: Boolean = false,
-    val statusText: String = "Cleaning past session..."
+    val statusText: String = "Syncing cloud styles..."
 )
 
 data class StudioConfig(
@@ -61,6 +67,11 @@ data class GlyphForgeUiState(
     val selectedVibe: StyleVibeCategory = StyleVibeCategory.ALL,
     val darkThemeEnabled: Boolean = true,
     val shuffleSeed: Int = 42,
+    val cloudTemplatesCount: Int = 0,
+    val museTemplatesCount: Int = 0,
+    val studioTemplatesCount: Int = 0,
+    val isCloudLoading: Boolean = true,
+    val cloudError: String? = null,
     val instantStyles: List<GeneratedStyleItem> = emptyList(),
     val totalGeneratedCount: Int = 0,
     val filteredOutCount: Int = 0,
@@ -96,98 +107,125 @@ private data class WorkingParams(
     val studioConfig: StudioConfig
 )
 
-class GlyphForgeViewModel(application: Application) : AndroidViewModel(application) {
+private data class CloudVaultSnapshot(
+    val templatesState: CloudStreamState<List<CloudStyleTemplate>>,
+    val favorites: List<SavedNickname>,
+    val history: List<SavedNickname>,
+    val pinnedClipboard: List<SavedNickname>,
+    val sessionHistory: List<SessionHistoryEntry>
+)
 
-    private val repository = VaultRepository(application.applicationContext)
+class GlyphForgeViewModel(
+    application: Application,
+    private val userUid: String,
+    private val repository: CloudStyleRepository
+) : AndroidViewModel(application) {
 
     private val inputTextFlow = MutableStateFlow("Stargazer")
-    private val clanTagFlow = MutableStateFlow("")
+    private val localClanTagOverrideFlow = MutableStateFlow<String?>(null)
     private val vibeFilterFlow = MutableStateFlow(StyleVibeCategory.ALL)
     private val shuffleSeedFlow = MutableStateFlow(42)
     private val studioConfigFlow = MutableStateFlow(StudioConfig())
     private val suggestionNamesFlow = MutableStateFlow<List<String>>(emptyList())
-    private val sessionHistoryFlow = MutableStateFlow<List<SessionHistoryEntry>>(emptyList())
     private val _bootState = MutableStateFlow(AppBootState())
     val bootState: StateFlow<AppBootState> = _bootState.asStateFlow()
+
+    private val _cloudActionError = MutableStateFlow<String?>(null)
+    val cloudActionError: StateFlow<String?> = _cloudActionError.asStateFlow()
+
+    private var clanTagSyncJob: Job? = null
+
+    private val preferencesFlow = repository.observePreferences(userUid)
+    private val templatesFlow = repository.observeStyleTemplates(userUid)
+    private val favoritesFlow = repository.observeFavorites(userUid)
+    private val historyFlow = repository.observeClipboardHistory(userUid)
+    private val pinnedClipboardFlow = repository.observePinnedClipboard(userUid)
+    private val sessionHistoryFlow = repository.observeSessionHistory(userUid)
 
     init {
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
-            _bootState.value = AppBootState(isReady = false, statusText = "Cleaning past session...")
-            withContext(Dispatchers.IO) {
-                repository.cleanupStaleSessionData()
+            _bootState.value = AppBootState(isReady = false, statusText = "Syncing Firebase style catalog...")
+
+            val seedResult = repository.ensureCloudCatalogSeeded()
+            if (seedResult.isFailure) {
+                _cloudActionError.value = seedResult.exceptionOrNull()?.localizedMessage
+                    ?: "Could not sync cloud templates."
             }
 
-            _bootState.value = AppBootState(isReady = false, statusText = "Warming lightweight glyph cache...")
             withContext(Dispatchers.Default) {
                 NicknameStylizerEngine.clearCache()
-                NicknameStylizerEngine.warmLightweightCache(
-                    defaultInput = "Stargazer",
-                    gameFilter = GameProfile.FREE_FIRE,
-                    gameFilterEnabled = false
-                )
                 suggestionNamesFlow.value = NicknameStylizerEngine.generateRandomBaseNames(6)
             }
 
-            // Ensure initial background feed emission has arrived before dismissing splash
-            uiState.first { it.instantStyles.isNotEmpty() }
+            // Wait briefly for initial Firestore emission (or finish on error so user isn't blocked)
+            uiState.first { !it.isCloudLoading || it.cloudError != null }
 
             val elapsed = System.currentTimeMillis() - startTime
-            if (elapsed < 420L) {
-                delay(420L - elapsed)
+            if (elapsed < 320L) {
+                delay(320L - elapsed)
             }
-            _bootState.value = AppBootState(isReady = true, statusText = "Ready")
+            _bootState.value = AppBootState(isReady = true, statusText = "Synced with Firebase")
         }
     }
 
     private val baseParamsFlow = combine(
         inputTextFlow,
-        clanTagFlow,
-        repository.smartSplitFlow,
-        repository.gameFilterEnabledFlow,
-        repository.gameProfileFlow
-    ) { input, clanTag, smartSplit, filterEnabled, game ->
-        listOf(input, clanTag, smartSplit, filterEnabled, game)
+        localClanTagOverrideFlow,
+        preferencesFlow
+    ) { input, localClan, prefs ->
+        Triple(input, localClan ?: prefs.clanTag, prefs)
     }
 
-    private val extraParamsFlow = combine(
+    private val workingParamsFlow = combine(
+        baseParamsFlow,
         vibeFilterFlow,
-        repository.darkThemeFlow,
         shuffleSeedFlow,
         studioConfigFlow
-    ) { vibe, darkTheme, seed, studio ->
-        listOf(vibe, darkTheme, seed, studio)
-    }
-
-    private val workingParamsFlow = combine(baseParamsFlow, extraParamsFlow) { base, extra ->
+    ) { base, vibe, seed, studio ->
+        val (input, clanTag, prefs) = base
         WorkingParams(
-            inputText = base[0] as String,
-            clanTag = base[1] as String,
-            smartSplit = base[2] as Boolean,
-            gameFilterEnabled = base[3] as Boolean,
-            selectedGame = base[4] as GameProfile,
-            selectedVibe = extra[0] as StyleVibeCategory,
-            darkTheme = extra[1] as Boolean,
-            shuffleSeed = extra[2] as Int,
-            studioConfig = extra[3] as StudioConfig
+            inputText = input,
+            clanTag = clanTag,
+            smartSplit = prefs.smartSplitEnabled,
+            gameFilterEnabled = prefs.gameFilterEnabled,
+            selectedGame = prefs.gameProfile,
+            selectedVibe = vibe,
+            darkTheme = prefs.darkThemeEnabled,
+            shuffleSeed = seed,
+            studioConfig = studio
         )
     }
 
-    private val vaultDataFlow = combine(
-        repository.favoritesFlow,
-        repository.historyFlow,
-        repository.pinnedClipboardFlow
-    ) { favorites, history, pinned ->
-        Triple(favorites, history, pinned)
+    private val cloudVaultFlow = combine(
+        templatesFlow,
+        favoritesFlow,
+        historyFlow,
+        pinnedClipboardFlow,
+        sessionHistoryFlow
+    ) { templatesState, favorites, history, pinned, sessionHistory ->
+        CloudVaultSnapshot(
+            templatesState = templatesState,
+            favorites = favorites,
+            history = history,
+            pinnedClipboard = pinned,
+            sessionHistory = sessionHistory
+        )
     }
 
     val uiState: StateFlow<GlyphForgeUiState> = combine(
         workingParamsFlow,
         suggestionNamesFlow,
-        sessionHistoryFlow,
-        vaultDataFlow
-    ) { params, suggestions, sessionHistory, vaultData ->
-        val (favorites, history, pinnedClipboard) = vaultData
+        cloudVaultFlow,
+        _cloudActionError
+    ) { params, suggestions, vault, actionError ->
+        val isCloudLoading = vault.templatesState is CloudStreamState.Loading
+        val streamError = (vault.templatesState as? CloudStreamState.Error)?.message
+        val cloudTemplates = when (val state = vault.templatesState) {
+            is CloudStreamState.Success -> state.data
+            else -> emptyList()
+        }
+
         val feedResult = NicknameStylizerEngine.generateInstantFeed(
             input = params.inputText,
             smartSplit = params.smartSplit,
@@ -195,7 +233,9 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
             gameFilter = params.selectedGame,
             gameFilterEnabled = params.gameFilterEnabled,
             vibeFilter = params.selectedVibe,
-            clanTag = params.clanTag
+            clanTag = params.clanTag,
+            cloudTemplates = cloudTemplates,
+            includeDynamicCombos = false
         )
         val preview = buildStudioPreview(
             input = params.inputText,
@@ -221,6 +261,11 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
             selectedVibe = params.selectedVibe,
             darkThemeEnabled = params.darkTheme,
             shuffleSeed = params.shuffleSeed,
+            cloudTemplatesCount = cloudTemplates.size,
+            museTemplatesCount = cloudTemplates.count { it.templateSource == CloudTemplateSource.MUSE },
+            studioTemplatesCount = cloudTemplates.count { it.templateSource == CloudTemplateSource.STUDIO },
+            isCloudLoading = isCloudLoading,
+            cloudError = streamError ?: actionError,
             instantStyles = feedResult.items,
             totalGeneratedCount = feedResult.totalGeneratedCount,
             filteredOutCount = feedResult.filteredOutCount,
@@ -228,10 +273,10 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
             studioPreview = preview,
             studioCompatibility = studioCompat,
             suggestionNames = suggestions,
-            sessionHistory = sessionHistory,
-            favorites = favorites,
-            history = history,
-            pinnedClipboard = pinnedClipboard
+            sessionHistory = vault.sessionHistory,
+            favorites = vault.favorites,
+            history = vault.history,
+            pinnedClipboard = vault.pinnedClipboard
         )
     }
         .flowOn(Dispatchers.Default)
@@ -274,6 +319,20 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
+    fun dismissCloudError() {
+        _cloudActionError.value = null
+    }
+
+    fun retryCloudSync() {
+        _cloudActionError.value = null
+        viewModelScope.launch {
+            val res = repository.ensureCloudCatalogSeeded()
+            res.onFailure { err ->
+                _cloudActionError.value = err.localizedMessage ?: "Failed to sync cloud catalog."
+            }
+        }
+    }
+
     fun updateInputText(newText: String) {
         inputTextFlow.value = newText.take(40)
         studioConfigFlow.update { it.copy(letterOverrides = emptyMap()) }
@@ -308,7 +367,11 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun clearSessionHistory() {
-        sessionHistoryFlow.value = emptyList()
+        viewModelScope.launch {
+            repository.clearSessionHistory().onFailure { err ->
+                _cloudActionError.value = err.localizedMessage ?: "Failed to clear cloud session history."
+            }
+        }
     }
 
     fun recallSessionEntry(entry: SessionHistoryEntry) {
@@ -332,14 +395,20 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun recordMuseSuggestions(suggestions: List<MuseSuggestedStyle>) {
-        suggestions.asReversed().forEach { suggestion ->
-            recordSessionEntry(
-                styledText = suggestion.styledItem.styledText,
-                rawInput = suggestion.baseName,
-                styleTag = suggestion.styledItem.presetTitle,
-                source = "Muse AI",
-                styleItem = suggestion.styledItem
-            )
+        viewModelScope.launch {
+            suggestions.asReversed().forEach { suggestion ->
+                repository.addSessionEntry(
+                    SessionHistoryEntry(
+                        id = UUID.randomUUID().toString(),
+                        styledText = suggestion.styledItem.styledText,
+                        rawInput = suggestion.baseName,
+                        styleTag = suggestion.styledItem.presetTitle,
+                        source = "Muse AI",
+                        timestampMillis = System.currentTimeMillis(),
+                        styleItem = suggestion.styledItem
+                    )
+                )
+            }
         }
     }
 
@@ -349,22 +418,42 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
         seedOverride: Int? = null
     ) {
         val snapshot = uiState.value
-        val feed = NicknameStylizerEngine.generateInstantFeed(
-            input = baseName,
-            smartSplit = snapshot.smartSplitEnabled,
-            seed = seedOverride ?: snapshot.shuffleSeed,
-            gameFilter = snapshot.selectedGame,
-            gameFilterEnabled = snapshot.gameFilterEnabled,
-            vibeFilter = snapshot.selectedVibe,
-            clanTag = snapshot.clanTag
-        )
-        val topItem = feed.items.firstOrNull() ?: return
+        val topItem = snapshot.instantStyles.firstOrNull() ?: return
+        val rendered = if (seedOverride != null) {
+            val font = NicknameStylizerEngine.fontStyles.firstOrNull { it.id == topItem.fontStyleId }
+                ?: NicknameStylizerEngine.fontStyles.first()
+            NicknameStylizerEngine.stylize(
+                input = baseName,
+                font = font,
+                leftFrame = topItem.leftFrame,
+                rightFrame = topItem.rightFrame,
+                divider = topItem.divider,
+                overlay = topItem.overlay,
+                smartSplit = snapshot.smartSplitEnabled,
+                seed = seedOverride,
+                clanTag = snapshot.clanTag
+            )
+        } else {
+            val font = NicknameStylizerEngine.fontStyles.firstOrNull { it.id == topItem.fontStyleId }
+                ?: NicknameStylizerEngine.fontStyles.first()
+            NicknameStylizerEngine.stylize(
+                input = baseName,
+                font = font,
+                leftFrame = topItem.leftFrame,
+                rightFrame = topItem.rightFrame,
+                divider = topItem.divider,
+                overlay = topItem.overlay,
+                smartSplit = snapshot.smartSplitEnabled,
+                seed = snapshot.shuffleSeed,
+                clanTag = snapshot.clanTag
+            )
+        }
         recordSessionEntry(
-            styledText = topItem.styledText,
+            styledText = rendered,
             rawInput = baseName,
             styleTag = topItem.presetTitle,
             source = source,
-            styleItem = topItem
+            styleItem = topItem.copy(styledText = rendered)
         )
     }
 
@@ -384,13 +473,20 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
             timestampMillis = System.currentTimeMillis(),
             styleItem = styleItem
         )
-        sessionHistoryFlow.update { current ->
-            appendSessionHistory(current, entry)
+        viewModelScope.launch {
+            repository.addSessionEntry(entry)
         }
     }
 
     fun updateClanTag(tag: String) {
-        clanTagFlow.value = tag.take(10)
+        val safe = tag.take(10)
+        localClanTagOverrideFlow.value = safe
+        clanTagSyncJob?.cancel()
+        clanTagSyncJob = viewModelScope.launch {
+            delay(500)
+            repository.updatePreferenceFields(mapOf("clanTag" to safe))
+            localClanTagOverrideFlow.value = null
+        }
     }
 
     fun selectVibeFilter(vibe: StyleVibeCategory) {
@@ -399,22 +495,27 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleSmartSplit(enabled: Boolean) {
         viewModelScope.launch {
-            repository.setSmartSplit(enabled)
+            repository.updatePreferenceFields(mapOf("smartSplitEnabled" to enabled))
+                .onFailure { _cloudActionError.value = it.localizedMessage }
         }
     }
 
     fun toggleGameFilter(enabled: Boolean) {
         viewModelScope.launch {
-            repository.setGameFilterEnabled(enabled)
+            repository.updatePreferenceFields(mapOf("gameFilterEnabled" to enabled))
+                .onFailure { _cloudActionError.value = it.localizedMessage }
         }
     }
 
     fun selectGameProfile(profile: GameProfile) {
         viewModelScope.launch {
-            repository.setGameProfile(profile)
-            if (!uiState.value.gameFilterEnabled) {
-                repository.setGameFilterEnabled(true)
+            val updates = if (!uiState.value.gameFilterEnabled) {
+                mapOf("selectedGameId" to profile.id, "gameFilterEnabled" to true)
+            } else {
+                mapOf("selectedGameId" to profile.id)
             }
+            repository.updatePreferenceFields(updates)
+                .onFailure { _cloudActionError.value = it.localizedMessage }
         }
     }
 
@@ -459,7 +560,8 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleDarkTheme() {
         val current = uiState.value.darkThemeEnabled
         viewModelScope.launch {
-            repository.setDarkTheme(!current)
+            repository.updatePreferenceFields(mapOf("darkThemeEnabled" to !current))
+                .onFailure { _cloudActionError.value = it.localizedMessage }
         }
     }
 
@@ -528,6 +630,46 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun appendSymbolToRight(symbol: String) {
         studioConfigFlow.update { it.copy(rightFrame = (it.rightFrame + symbol).take(10)) }
+    }
+
+    fun saveStudioAsCloudTemplate(
+        titleInput: String,
+        category: StyleVibeCategory,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        val config = studioConfigFlow.value
+        val safeTitle = titleInput.trim().ifBlank { "Studio: ${config.selectedFont.name}" }.take(64)
+        val safeCategory = if (category == StyleVibeCategory.ALL) StyleVibeCategory.SIGNATURE else category
+        val template = CloudStyleTemplate(
+            id = "studio_${UUID.randomUUID().toString().take(12)}",
+            title = safeTitle,
+            fontId = config.selectedFont.id,
+            leftFrame = config.leftFrame.take(16),
+            rightFrame = config.rightFrame.take(16),
+            divider = config.divider.take(12),
+            overlayId = config.overlay.id,
+            digitStyleId = config.digitStyle.id,
+            categoryId = safeCategory.id,
+            source = CloudTemplateSource.STUDIO.id,
+            description = "Custom template forged in Studio",
+            featuredSignature = true,
+            sortOrder = 10
+        )
+        viewModelScope.launch {
+            val res = repository.submitStyleTemplate(template)
+            res.onFailure { err ->
+                _cloudActionError.value = err.localizedMessage ?: "Failed to save Studio template."
+            }
+            onResult(res)
+        }
+    }
+
+    fun deleteCloudTemplate(templateId: String) {
+        viewModelScope.launch {
+            repository.deleteStyleTemplate(templateId).onFailure { err ->
+                _cloudActionError.value = err.localizedMessage ?: "Failed to remove cloud template."
+            }
+        }
     }
 
     fun randomizeStudioCombo() {
@@ -619,7 +761,7 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
             source = "Copied"
         )
         viewModelScope.launch {
-            repository.addToHistory(
+            repository.addToClipboardHistory(
                 SavedNickname(
                     id = UUID.randomUUID().toString(),
                     styledText = styledText,
@@ -654,13 +796,13 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun clearHistory() {
         viewModelScope.launch {
-            repository.clearHistory()
+            repository.clearClipboardHistory()
         }
     }
 
     fun removeClipboardHistoryItem(styledText: String) {
         viewModelScope.launch {
-            repository.removeFromHistory(styledText)
+            repository.removeFromClipboardHistory(styledText)
         }
     }
 
@@ -689,7 +831,7 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
         val clean = clipboardText.trim().take(80)
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            repository.addToHistory(
+            repository.addToClipboardHistory(
                 SavedNickname(
                     id = UUID.randomUUID().toString(),
                     styledText = clean,
@@ -698,6 +840,17 @@ class GlyphForgeViewModel(application: Application) : AndroidViewModel(applicati
                     timestampMillis = System.currentTimeMillis()
                 )
             )
+        }
+    }
+
+    class Factory(
+        private val application: Application,
+        private val userUid: String,
+        private val repository: CloudStyleRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return GlyphForgeViewModel(application, userUid, repository) as T
         }
     }
 }

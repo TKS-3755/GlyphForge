@@ -919,6 +919,7 @@ fun StyledNameCard(
     onCustomize: () -> Unit,
     onExportCard: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onDeleteTemplate: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val borderBrush = if (item.isFeaturedSignature) {
@@ -979,8 +980,30 @@ fun StyledNameCard(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (item.templateSource != com.example.domain.model.CloudTemplateSource.CURATED) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (item.templateSource == com.example.domain.model.CloudTemplateSource.MUSE) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            }
+                        ) {
+                            Text(
+                                text = item.templateSource.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.templateSource == com.example.domain.model.CloudTemplateSource.MUSE) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1007,6 +1030,16 @@ fun StyledNameCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (item.templateDescription.isNotBlank()) {
+                Text(
+                    text = item.templateDescription,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Surface(
@@ -1128,6 +1161,21 @@ fun StyledNameCard(
                                 imageVector = Icons.Filled.PhotoLibrary,
                                 contentDescription = stringResource(R.string.export_card_action),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (onDeleteTemplate != null) {
+                        IconButton(
+                            onClick = onDeleteTemplate,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("delete_template_button_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Delete cloud template",
+                                tint = CoralWarn
                             )
                         }
                     }

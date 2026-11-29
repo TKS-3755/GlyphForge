@@ -1,0 +1,202 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && !id.matches('.*[/\\\\].*');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStyleTemplate(data, userId) {
+      let keys = [
+        'userId', 'title', 'fontId', 'leftFrame', 'rightFrame', 'divider',
+        'overlayId', 'digitStyleId', 'categoryId', 'source', 'description',
+        'featuredSignature', 'sortOrder', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && isStringInRange(data.title, 1, 64)
+        && isStringInRange(data.fontId, 1, 32)
+        && isStringInRange(data.leftFrame, 0, 16)
+        && isStringInRange(data.rightFrame, 0, 16)
+        && isStringInRange(data.divider, 0, 12)
+        && data.overlayId in ['none', 'strike', 'under', 'slash', 'circle', 'double']
+        && data.digitStyleId in ['normal', 'super', 'sub', 'bold', 'double', 'circled']
+        && data.categoryId in ['signature', 'pro_sweat', 'royal', 'kaomoji', 'aesthetic']
+        && data.source in ['curated', 'muse', 'studio']
+        && isStringInRange(data.description, 0, 240)
+        && data.featuredSignature is bool
+        && data.sortOrder is int
+        && data.sortOrder >= 0
+        && data.sortOrder <= 100000
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedNicknameRecord(data, userId) {
+      let keys = ['userId', 'styledText', 'rawInput', 'styleTag', 'timestampMillis', 'createdAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && isStringInRange(data.styledText, 1, 120)
+        && isStringInRange(data.rawInput, 1, 60)
+        && isStringInRange(data.styleTag, 1, 80)
+        && data.timestampMillis is int
+        && data.timestampMillis >= 0
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSessionHistoryRecord(data, userId) {
+      let keys = [
+        'userId', 'styledText', 'rawInput', 'styleTag', 'source',
+        'fontStyleId', 'leftFrame', 'rightFrame', 'divider', 'overlayId',
+        'timestampMillis', 'createdAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && isStringInRange(data.styledText, 1, 120)
+        && isStringInRange(data.rawInput, 1, 60)
+        && isStringInRange(data.styleTag, 1, 80)
+        && isStringInRange(data.source, 1, 32)
+        && isStringInRange(data.fontStyleId, 0, 32)
+        && isStringInRange(data.leftFrame, 0, 16)
+        && isStringInRange(data.rightFrame, 0, 16)
+        && isStringInRange(data.divider, 0, 12)
+        && isStringInRange(data.overlayId, 0, 24)
+        && data.timestampMillis is int
+        && data.timestampMillis >= 0
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPreferences(data, userId) {
+      let keys = [
+        'userId', 'smartSplitEnabled', 'gameFilterEnabled', 'selectedGameId',
+        'darkThemeEnabled', 'clanTag', 'templatesSeededVersion', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.smartSplitEnabled is bool
+        && data.gameFilterEnabled is bool
+        && isStringInRange(data.selectedGameId, 1, 32)
+        && data.darkThemeEnabled is bool
+        && isStringInRange(data.clanTag, 0, 16)
+        && data.templatesSeededVersion is int
+        && data.templatesSeededVersion >= 0
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /style_templates/{templateId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidStyleTemplate(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidStyleTemplate(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'fontId', 'leftFrame', 'rightFrame', 'divider',
+            'overlayId', 'digitStyleId', 'categoryId', 'description',
+            'featuredSignature', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(templateId);
+      }
+
+      match /favorites/{itemId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSavedNicknameRecord(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /clipboard_history/{itemId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSavedNicknameRecord(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSavedNicknameRecord(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['timestampMillis', 'styleTag']);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /pinned_clipboard/{itemId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSavedNicknameRecord(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /session_history/{itemId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSessionHistoryRecord(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidSessionHistoryRecord(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['timestampMillis', 'source']);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /preferences/{prefId} {
+        allow get, list: if isOwner(userId) && prefId == 'settings';
+        allow create: if isOwner(userId)
+          && prefId == 'settings'
+          && isValidPreferences(incoming(), userId);
+        allow update: if isOwner(userId)
+          && prefId == 'settings'
+          && isValidPreferences(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'smartSplitEnabled', 'gameFilterEnabled', 'selectedGameId',
+            'darkThemeEnabled', 'clanTag', 'templatesSeededVersion', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

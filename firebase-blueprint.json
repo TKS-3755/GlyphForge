@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "StyleTemplate": {
+      "title": "StyleTemplate",
+      "description": "Cloud-saved nickname styling template (curated starter, Muse AI generated, or Studio user custom)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the template owner" },
+        "title": { "type": "string", "description": "Human-readable template title" },
+        "fontId": { "type": "string", "description": "Unicode font style identifier" },
+        "leftFrame": { "type": "string", "description": "Leading decorative frame or glyph sequence" },
+        "rightFrame": { "type": "string", "description": "Trailing decorative frame or glyph sequence" },
+        "divider": { "type": "string", "description": "Divider symbol or string placed between split words" },
+        "overlayId": { "type": "string", "description": "Combining overlay effect identifier" },
+        "digitStyleId": { "type": "string", "description": "Digit transformation style identifier" },
+        "categoryId": { "type": "string", "description": "Style vibe category identifier" },
+        "source": { "type": "string", "description": "Template origin: curated, muse, or studio" },
+        "description": { "type": "string", "description": "Optional rationale or design note from Muse AI or creator" },
+        "featuredSignature": { "type": "boolean", "description": "Whether highlighted as a featured signature style" },
+        "sortOrder": { "type": "integer", "description": "Display ordering index" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "title", "fontId", "leftFrame", "rightFrame", "divider",
+        "overlayId", "digitStyleId", "categoryId", "source", "description",
+        "featuredSignature", "sortOrder", "createdAt", "updatedAt"
+      ]
+    },
+    "SavedNicknameRecord": {
+      "title": "SavedNicknameRecord",
+      "description": "Cloud-saved favorite, clipboard history, or pinned nickname entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "styledText": { "type": "string" },
+        "rawInput": { "type": "string" },
+        "styleTag": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "styledText", "rawInput", "styleTag", "timestampMillis", "createdAt"]
+    },
+    "SessionHistoryRecord": {
+      "title": "SessionHistoryRecord",
+      "description": "Cloud-saved session generation entry with full style parameters for recall",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "styledText": { "type": "string" },
+        "rawInput": { "type": "string" },
+        "styleTag": { "type": "string" },
+        "source": { "type": "string" },
+        "fontStyleId": { "type": "string" },
+        "leftFrame": { "type": "string" },
+        "rightFrame": { "type": "string" },
+        "divider": { "type": "string" },
+        "overlayId": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "styledText", "rawInput", "styleTag", "source",
+        "fontStyleId", "leftFrame", "rightFrame", "divider", "overlayId",
+        "timestampMillis", "createdAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User generator preferences and cloud template seed version",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "smartSplitEnabled": { "type": "boolean" },
+        "gameFilterEnabled": { "type": "boolean" },
+        "selectedGameId": { "type": "string" },
+        "darkThemeEnabled": { "type": "boolean" },
+        "clanTag": { "type": "string" },
+        "templatesSeededVersion": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "smartSplitEnabled", "gameFilterEnabled", "selectedGameId",
+        "darkThemeEnabled", "clanTag", "templatesSeededVersion", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/style_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/StyleTemplate" },
+      "description": "All style templates owned by user (curated starters, Muse-generated, Studio custom)"
+    },
+    "/users/{userId}/favorites/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedNicknameRecord" },
+      "description": "User favorite nicknames synced in cloud"
+    },
+    "/users/{userId}/clipboard_history/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedNicknameRecord" },
+      "description": "Recent copied nicknames synced in cloud"
+    },
+    "/users/{userId}/pinned_clipboard/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedNicknameRecord" },
+      "description": "Pinned quick-access nicknames synced in cloud"
+    },
+    "/users/{userId}/session_history/{itemId}": {
+      "schema": { "$ref": "#/entities/SessionHistoryRecord" },
+      "description": "Session history entries synced in cloud"
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User app settings and template seed metadata"
+    }
+  }
+}

@@ -1,6 +1,8 @@
 package com.example.domain.engine
 
 import com.example.domain.model.CaseTransform
+import com.example.domain.model.CloudStyleTemplate
+import com.example.domain.model.CloudTemplateSource
 import com.example.domain.model.CompatibilityReport
 import com.example.domain.model.DigitStyle
 import com.example.domain.model.DividerSymbol
@@ -35,7 +37,9 @@ object NicknameStylizerEngine {
         val game: GameProfile,
         val gameFilterEnabled: Boolean,
         val vibeFilter: StyleVibeCategory,
-        val clanTag: String
+        val clanTag: String,
+        val templatesSignature: Int,
+        val includeDynamicCombos: Boolean
     )
 
     private val feedCache = object : LinkedHashMap<FeedCacheKey, InstantFeedResult>(MAX_FEED_CACHE_SIZE + 1, 0.75f, true) {
@@ -426,7 +430,23 @@ object NicknameStylizerEngine {
         FramePreset("toxic_skull", "Phantom", FrameCategory.CLAN, "☠", "☠"),
         FramePreset("cyber_slash", "Slash", FrameCategory.CYBER, "〆", "〆"),
         FramePreset("bracket_dot", "Bracket Dot", FrameCategory.CYBER, "「", "」"),
-        FramePreset("double_arrow", "Apex Wing", FrameCategory.CLAN, "«", "»")
+        FramePreset("double_arrow", "Apex Wing", FrameCategory.CLAN, "«", "»"),
+        FramePreset("balinese_tail", "Balinese Tail", FrameCategory.ROYAL, "", "᭄"),
+        FramePreset("orbit_bali", "Orbit Swirl", FrameCategory.CYBER, "\u23AF\u20DD", "᭄"),
+        FramePreset("tibetan_wing", "Tibetan Swirl", FrameCategory.ROYAL, "༄", "᭄"),
+        FramePreset("royal_bali_wings", "Royal Swirl", FrameCategory.ROYAL, "꧁", "᭄꧂"),
+        FramePreset("feather_swirl", "Feather Swirl", FrameCategory.ROYAL, "༺", "᭄༻"),
+        FramePreset("javanese_crest", "Sovereign Seal", FrameCategory.ROYAL, "꧅", "꧅"),
+        FramePreset("sinhala_loop", "Infinity Loop", FrameCategory.CYBER, "෴", "෴"),
+        FramePreset("tibetan_scroll", "Sacred Scroll", FrameCategory.ROYAL, "༒", "༒"),
+        FramePreset("clan_noma", "Shadow Noma", FrameCategory.CLAN, "々", "々"),
+        FramePreset("cosmic_flare", "Cosmic Flare", FrameCategory.CYBER, "✦", "✦"),
+        FramePreset("frost_crest", "Frost Crest", FrameCategory.ROYAL, "❄", "❄"),
+        FramePreset("curved_edge", "Curved Edge", FrameCategory.CYBER, "╰", "╯"),
+        FramePreset("crest_brackets", "Crest Box", FrameCategory.CLAN, "〔", "〕"),
+        FramePreset("bali_crown", "Swirl Crown", FrameCategory.CLAN, "亗", "᭄"),
+        FramePreset("kaomoji_wing", "Winged Mask", FrameCategory.KAOMOJI, "༄", "[×͜×]᭄"),
+        FramePreset("oni_fang", "Oni Slash", FrameCategory.KAOMOJI, "〆", "ツ᭄")
     )
 
     val dividerSymbols: List<DividerSymbol> = listOf(
@@ -442,6 +462,14 @@ object NicknameStylizerEngine {
         DividerSymbol("crown", "♛", "Crown"),
         DividerSymbol("clan_me", "么", "Clan"),
         DividerSymbol("tail", "࿐", "Swoosh"),
+        DividerSymbol("balinese_swirl", "᭄", "Bali Swirl"),
+        DividerSymbol("tibetan_crest", "༄", "Crest"),
+        DividerSymbol("noma_clan", "々", "Noma"),
+        DividerSymbol("sparkle", "✦", "Sparkle"),
+        DividerSymbol("prism", "◈", "Prism"),
+        DividerSymbol("infinity_swirl", "෴", "Loop"),
+        DividerSymbol("scroll", "༒", "Scroll"),
+        DividerSymbol("crossed_swords", "⚔", "Swords"),
         DividerSymbol("slash", "〆", "Seal"),
         DividerSymbol("ff_invisible", INVISIBLE_FF_SPACE, "FF Blank"),
         DividerSymbol("underscore", "_", "Underscore"),
@@ -450,18 +478,20 @@ object NicknameStylizerEngine {
     )
 
     val quickSymbols: List<String> = listOf(
-        "么", "ツ", "♛", "༻", "࿐", "×͜×", "✿", "⚛", "✰\u0336",
-        "亗", "乡", "꧁", "꧂", "\u23AF\u20DD", "メ", "⚡", "★", "❖", "〆", "☠",
-        "⁴⁴⁴", "⁷⁷⁷", "ᴼᴾ", "ʸᵀ", "ᵀᴹ", "『", "』", "◥", "◤"
+        "᭄", "࿐", "༄", "༆", "࿇", "༒", "꧅", "꧄", "෴", "᭟", "᭚",
+        "么", "ツ", "♛", "༻", "꧁", "꧂", "×͜×", "✿", "⚛", "✰\u0336",
+        "亗", "乡", "々", "\u23AF\u20DD", "メ", "⚡", "★", "✦", "✧", "◈",
+        "❖", "✺", "❄", "⚔", "〆", "☠", "⁴⁴⁴", "⁷⁷⁷", "ᴼᴾ", "ʸᵀ", "ᵀᴹ",
+        "『", "』", "〔", "〕", "╰", "╯", "◥", "◤"
     )
 
     val quickClanPresets: List<String> = listOf(
-        "", "『TG』", "么", "亗", "[OP]", "乡", "「Pro」", "꧁SG꧂"
+        "", "『TG』", "么", "亗", "༄", "᭄", "々", "[OP]", "乡", "「Pro」", "꧁SG꧂", "〔VIP〕"
     )
 
     fun getVariantsForChar(ch: Char): List<String> {
         val lower = ch.lowercaseChar()
-        if (ch == ' ') return listOf(" ", INVISIBLE_FF_SPACE, "·", "✿", "⚛", "✰\u0336", "×", "メ", "_")
+        if (ch == ' ') return listOf(" ", INVISIBLE_FF_SPACE, "·", "✿", "⚛", "✰\u0336", "᭄", "༄", "々", "✦", "◈", "෴", "×", "メ", "_")
         if (ch in '0'..'9') {
             return DigitStyle.entries.map { styleDigits(ch.toString(), it) }.distinct()
         }
@@ -837,6 +867,7 @@ object NicknameStylizerEngine {
     }
 
     private data class CuratedRecipe(
+        val id: String? = null,
         val title: String,
         val fontId: String,
         val left: String,
@@ -845,45 +876,80 @@ object NicknameStylizerEngine {
         val category: StyleVibeCategory,
         val overlay: OverlayEffect = OverlayEffect.NONE,
         val digitStyle: DigitStyle = DigitStyle.SUPERSCRIPT,
-        val isSignature: Boolean = false
+        val isSignature: Boolean = false,
+        val source: CloudTemplateSource = CloudTemplateSource.CURATED,
+        val description: String = ""
     )
 
     private val fontsById: Map<String, UnicodeFontStyle> by lazy { fontStyles.associateBy { it.id } }
 
     private val baseCuratedRecipes = listOf(
-        CuratedRecipe("Starlight Orbit", "small_caps", "\u23AF\u20DD", "࿐", "✰\u0336", StyleVibeCategory.SIGNATURE, isSignature = true),
-        CuratedRecipe("Royal Orbit Crown", "clean_title", "\u23AF\u20DD么", "♛༻", "⚛", StyleVibeCategory.SIGNATURE, isSignature = true),
-        CuratedRecipe("Legend Wings", "small_caps", "꧁༺", "༻꧂", "★", StyleVibeCategory.ROYAL, isSignature = true),
-        CuratedRecipe("Shadow Mask Pro", "small_caps", "", "[×͜×]", "✿", StyleVibeCategory.KAOMOJI, isSignature = true),
-        CuratedRecipe("Apex Mix Mask", "gamer_mix", "", "[×͜×]", "✿", StyleVibeCategory.PRO_SWEAT, isSignature = true),
-        CuratedRecipe("Compact Pro", "small_caps", "亗", "亗", "•", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Compact Clean", "small_caps", "", "", "×", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Compact Mythic", "greek_myth", "", "", "_", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Shuriken Clan", "small_caps", "★彡", "彡★", "メ", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Katana Strike", "cyber_kanji", "『", "』", "×", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Viper Kaomoji", "greek_myth", "乡", "×͜×", "✿", StyleVibeCategory.KAOMOJI),
-        CuratedRecipe("Royal Gothic", "bold_fraktur", "꧁", "꧂", "♛", StyleVibeCategory.ROYAL),
-        CuratedRecipe("Monarch Script", "royal_script", "♛", "♛", "❖", StyleVibeCategory.ROYAL),
-        CuratedRecipe("Volt Surge", "bold_sans", "⚡", "⚡", "×", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Phantom Crossed", "small_caps", "〆", "〆", "✰\u0336", StyleVibeCategory.PRO_SWEAT, OverlayEffect.STRIKETHROUGH),
-        CuratedRecipe("Smiley Duelist", "small_caps", "", "ツ", "⚛", StyleVibeCategory.KAOMOJI),
-        CuratedRecipe("Apex Blade", "greek_myth", "◥", "◤", "メ", StyleVibeCategory.PRO_SWEAT),
-        CuratedRecipe("Double Struck Pro", "double_struck", "【", "】", "•", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Dark Bubble", "neg_circled", "❖", "❖", " ", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Block Squad", "squared", "「", "」", " ", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Vaporwave Dream", "fullwidth", "『", "』", "✿", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Soft Aesthetic", "script_bmp", "༺", "༻", "✿", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Nano Minimal", "small_caps", "·", "·", INVISIBLE_FF_SPACE, StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Mystic Seal", "gamer_mix", "۝", "۝", "⚛", StyleVibeCategory.ROYAL),
-        CuratedRecipe("Mono Terminal", "monospace", "「", "」", "|", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Bubble Pop", "circled", "★", "★", " ", StyleVibeCategory.AESTHETIC),
-        CuratedRecipe("Bold Emperor", "bold_serif", "么", "♛", "❖", StyleVibeCategory.ROYAL)
+        CuratedRecipe(title = "Starlight Orbit", fontId = "small_caps", left = "\u23AF\u20DD", right = "࿐", divider = "✰\u0336", category = StyleVibeCategory.SIGNATURE, isSignature = true),
+        CuratedRecipe(title = "Royal Orbit Crown", fontId = "clean_title", left = "\u23AF\u20DD么", right = "♛༻", divider = "⚛", category = StyleVibeCategory.SIGNATURE, isSignature = true),
+        CuratedRecipe(title = "Legend Wings", fontId = "small_caps", left = "꧁༺", right = "༻꧂", divider = "★", category = StyleVibeCategory.ROYAL, isSignature = true),
+        CuratedRecipe(title = "Shadow Mask Pro", fontId = "small_caps", left = "", right = "[×͜×]", divider = "✿", category = StyleVibeCategory.KAOMOJI, isSignature = true),
+        CuratedRecipe(title = "Apex Mix Mask", fontId = "gamer_mix", left = "", right = "[×͜×]", divider = "✿", category = StyleVibeCategory.PRO_SWEAT, isSignature = true),
+        CuratedRecipe(title = "Compact Pro", fontId = "small_caps", left = "亗", right = "亗", divider = "•", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Compact Clean", fontId = "small_caps", left = "", right = "", divider = "×", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Compact Mythic", fontId = "greek_myth", left = "", right = "", divider = "_", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Shuriken Clan", fontId = "small_caps", left = "★彡", right = "彡★", divider = "メ", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Katana Strike", fontId = "cyber_kanji", left = "『", right = "』", divider = "×", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Viper Kaomoji", fontId = "greek_myth", left = "乡", right = "×͜×", divider = "✿", category = StyleVibeCategory.KAOMOJI),
+        CuratedRecipe(title = "Royal Gothic", fontId = "bold_fraktur", left = "꧁", right = "꧂", divider = "♛", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Monarch Script", fontId = "royal_script", left = "♛", right = "♛", divider = "❖", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Volt Surge", fontId = "bold_sans", left = "⚡", right = "⚡", divider = "×", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Phantom Crossed", fontId = "small_caps", left = "〆", right = "〆", divider = "✰\u0336", category = StyleVibeCategory.PRO_SWEAT, overlay = OverlayEffect.STRIKETHROUGH),
+        CuratedRecipe(title = "Smiley Duelist", fontId = "small_caps", left = "", right = "ツ", divider = "⚛", category = StyleVibeCategory.KAOMOJI),
+        CuratedRecipe(title = "Apex Blade", fontId = "greek_myth", left = "◥", right = "◤", divider = "メ", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Double Struck Pro", fontId = "double_struck", left = "【", right = "】", divider = "•", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Dark Bubble", fontId = "neg_circled", left = "❖", right = "❖", divider = " ", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Block Squad", fontId = "squared", left = "「", right = "」", divider = " ", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Vaporwave Dream", fontId = "fullwidth", left = "『", right = "』", divider = "✿", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Soft Aesthetic", fontId = "script_bmp", left = "༺", right = "༻", divider = "✿", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Nano Minimal", fontId = "small_caps", left = "·", right = "·", divider = INVISIBLE_FF_SPACE, category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Mystic Seal", fontId = "gamer_mix", left = "۝", right = "۝", divider = "⚛", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Mono Terminal", fontId = "monospace", left = "「", right = "」", divider = "|", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Bubble Pop", fontId = "circled", left = "★", right = "★", divider = " ", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Bold Emperor", fontId = "bold_serif", left = "么", right = "♛", divider = "❖", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Swirl Orbit", fontId = "small_caps", left = "\u23AF\u20DD", right = "᭄", divider = "✰\u0336", category = StyleVibeCategory.SIGNATURE, isSignature = true),
+        CuratedRecipe(title = "Tibetan Bali Wing", fontId = "small_caps", left = "༄", right = "᭄", divider = "✿", category = StyleVibeCategory.ROYAL, isSignature = true),
+        CuratedRecipe(title = "Royal Bali Crest", fontId = "clean_title", left = "꧁", right = "᭄꧂", divider = "✦", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Feather Swirl", fontId = "small_caps", left = "༺", right = "᭄༻", divider = "々", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Sovereign Javanese", fontId = "greek_myth", left = "꧅", right = "꧅", divider = "◈", category = StyleVibeCategory.ROYAL),
+        CuratedRecipe(title = "Infinity Sinhala", fontId = "small_caps", left = "෴", right = "෴", divider = "✦", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Shadow Noma Clan", fontId = "gamer_mix", left = "々", right = "᭄", divider = "メ", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Oni Mask Swirl", fontId = "small_caps", left = "〆", right = "ツ᭄", divider = "★", category = StyleVibeCategory.KAOMOJI),
+        CuratedRecipe(title = "Sacred Scroll", fontId = "script_bmp", left = "༒", right = "༒", divider = "✿", category = StyleVibeCategory.AESTHETIC),
+        CuratedRecipe(title = "Curved Cyber Edge", fontId = "cyber_kanji", left = "╰", right = "╯", divider = "◈", category = StyleVibeCategory.PRO_SWEAT),
+        CuratedRecipe(title = "Swirl Crown Pro", fontId = "small_caps", left = "亗", right = "᭄", divider = "•", category = StyleVibeCategory.PRO_SWEAT)
     )
+
+    val starterTemplateSeeds: List<CloudStyleTemplate> by lazy {
+        baseCuratedRecipes.mapIndexed { idx, r ->
+            val slug = r.title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+            CloudStyleTemplate(
+                id = "seed_${idx.toString().padStart(2, '0')}_$slug",
+                title = r.title,
+                fontId = r.fontId,
+                leftFrame = r.left,
+                rightFrame = r.right,
+                divider = r.divider,
+                overlayId = r.overlay.id,
+                digitStyleId = r.digitStyle.id,
+                categoryId = r.category.id,
+                source = CloudTemplateSource.CURATED.id,
+                description = "",
+                featuredSignature = r.isSignature,
+                sortOrder = 100 + idx
+            )
+        }
+    }
 
     fun warmLightweightCache(
         defaultInput: String = "Stargazer",
         gameFilter: GameProfile = GameProfile.FREE_FIRE,
-        gameFilterEnabled: Boolean = false
+        gameFilterEnabled: Boolean = false,
+        cloudTemplates: List<CloudStyleTemplate> = starterTemplateSeeds
     ) {
         generateInstantFeed(
             input = defaultInput,
@@ -891,7 +957,8 @@ object NicknameStylizerEngine {
             seed = 42,
             gameFilter = gameFilter,
             gameFilterEnabled = gameFilterEnabled,
-            vibeFilter = StyleVibeCategory.ALL
+            vibeFilter = StyleVibeCategory.ALL,
+            cloudTemplates = cloudTemplates
         )
     }
 
@@ -911,9 +978,14 @@ object NicknameStylizerEngine {
         gameFilter: GameProfile,
         gameFilterEnabled: Boolean = false,
         vibeFilter: StyleVibeCategory = StyleVibeCategory.ALL,
-        clanTag: String = ""
+        clanTag: String = "",
+        cloudTemplates: List<CloudStyleTemplate> = starterTemplateSeeds,
+        includeDynamicCombos: Boolean = true
     ): InstantFeedResult {
         val safeInput = input.ifBlank { "Stargazer" }
+        val templatesSig = cloudTemplates.fold(17) { acc, t ->
+            31 * acc + t.id.hashCode() + t.title.hashCode() + t.leftFrame.hashCode() + t.rightFrame.hashCode() + t.divider.hashCode()
+        }
         val cacheKey = FeedCacheKey(
             input = safeInput,
             smartSplit = smartSplit,
@@ -921,41 +993,76 @@ object NicknameStylizerEngine {
             game = gameFilter,
             gameFilterEnabled = gameFilterEnabled,
             vibeFilter = vibeFilter,
-            clanTag = clanTag
+            clanTag = clanTag,
+            templatesSignature = templatesSig,
+            includeDynamicCombos = includeDynamicCombos
         )
         synchronized(feedCache) {
             feedCache[cacheKey]?.let { return it }
         }
 
-        val curatedRecipes = ArrayList<CuratedRecipe>(baseCuratedRecipes.size + 24).apply {
-            addAll(baseCuratedRecipes)
+        val orderedCloud = cloudTemplates.sortedWith(
+            compareBy<CloudStyleTemplate>(
+                {
+                    when (it.templateSource) {
+                        CloudTemplateSource.MUSE -> 0
+                        CloudTemplateSource.STUDIO -> 1
+                        CloudTemplateSource.CURATED -> 2
+                    }
+                },
+                { it.sortOrder },
+                { it.title }
+            )
+        )
+
+        val curatedRecipes = ArrayList<CuratedRecipe>(orderedCloud.size + 36).apply {
+            orderedCloud.forEach { tpl ->
+                add(
+                    CuratedRecipe(
+                        id = tpl.id,
+                        title = tpl.title,
+                        fontId = tpl.fontId,
+                        left = tpl.leftFrame,
+                        right = tpl.rightFrame,
+                        divider = tpl.divider,
+                        category = tpl.vibeCategory,
+                        overlay = tpl.overlayEffect,
+                        digitStyle = tpl.digitStyle,
+                        isSignature = tpl.featuredSignature,
+                        source = tpl.templateSource,
+                        description = tpl.description
+                    )
+                )
+            }
         }
 
-        val extraFrames = framePresets.filter { it.id != "none" }
-        val extraDividers = dividerSymbols
-        val comboRng = Random(seed + 997)
-        for (i in 0 until 24) {
-            val font = fontStyles[(i + seed) % fontStyles.size]
-            val frame = extraFrames[(i * 3 + comboRng.nextInt(extraFrames.size)) % extraFrames.size]
-            val div = extraDividers[(i * 5 + comboRng.nextInt(extraDividers.size)) % extraDividers.size]
-            val overlay = if (i % 9 == 4) OverlayEffect.SLASH else OverlayEffect.NONE
-            val category = when (frame.category) {
-                com.example.domain.model.FrameCategory.ROYAL -> StyleVibeCategory.ROYAL
-                com.example.domain.model.FrameCategory.KAOMOJI -> StyleVibeCategory.KAOMOJI
-                com.example.domain.model.FrameCategory.CLAN -> StyleVibeCategory.PRO_SWEAT
-                else -> StyleVibeCategory.AESTHETIC
-            }
-            curatedRecipes.add(
-                CuratedRecipe(
-                    title = "${font.name} × ${frame.name}",
-                    fontId = font.id,
-                    left = frame.left,
-                    right = frame.right,
-                    divider = div.symbol,
-                    category = category,
-                    overlay = overlay
+        if (includeDynamicCombos && orderedCloud.isNotEmpty()) {
+            val extraFrames = framePresets.filter { it.id != "none" }
+            val extraDividers = dividerSymbols
+            val comboRng = Random(seed + 997)
+            for (i in 0 until 24) {
+                val font = fontStyles[(i + seed) % fontStyles.size]
+                val frame = extraFrames[(i * 3 + comboRng.nextInt(extraFrames.size)) % extraFrames.size]
+                val div = extraDividers[(i * 5 + comboRng.nextInt(extraDividers.size)) % extraDividers.size]
+                val overlay = if (i % 9 == 4) OverlayEffect.SLASH else OverlayEffect.NONE
+                val category = when (frame.category) {
+                    FrameCategory.ROYAL -> StyleVibeCategory.ROYAL
+                    FrameCategory.KAOMOJI -> StyleVibeCategory.KAOMOJI
+                    FrameCategory.CLAN -> StyleVibeCategory.PRO_SWEAT
+                    else -> StyleVibeCategory.AESTHETIC
+                }
+                curatedRecipes.add(
+                    CuratedRecipe(
+                        title = "${font.name} × ${frame.name}",
+                        fontId = font.id,
+                        left = frame.left,
+                        right = frame.right,
+                        divider = div.symbol,
+                        category = category,
+                        overlay = overlay
+                    )
                 )
-            )
+            }
         }
 
         val items = curatedRecipes.mapIndexed { index, recipe ->
@@ -989,7 +1096,7 @@ object NicknameStylizerEngine {
 
             val compat = checkCompatibility(styled, gameFilter, isFilterActive = gameFilterEnabled)
             GeneratedStyleItem(
-                id = "preset_${index}_${recipe.fontId}",
+                id = recipe.id?.let { "tpl_$it" } ?: "preset_${index}_${recipe.fontId}",
                 presetTitle = recipe.title,
                 styledText = styled,
                 fontStyleId = font.id,
@@ -1001,7 +1108,10 @@ object NicknameStylizerEngine {
                 utf16Length = compat.utf16Length,
                 graphemeLength = compat.graphemeLength,
                 compatibility = compat,
-                isFeaturedSignature = recipe.isSignature
+                isFeaturedSignature = recipe.isSignature,
+                templateId = recipe.id,
+                templateSource = recipe.source,
+                templateDescription = recipe.description
             )
         }.distinctBy { it.styledText }
 

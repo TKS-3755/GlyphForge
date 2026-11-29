@@ -26,12 +26,14 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -73,6 +75,7 @@ import com.example.domain.model.FrameCategory
 import com.example.domain.model.GamePreviewMode
 import com.example.domain.model.GameProfile
 import com.example.domain.model.OverlayEffect
+import com.example.domain.model.StyleVibeCategory
 import com.example.domain.model.UnicodeFontStyle
 import com.example.ui.components.GameCompatibilityPanel
 import com.example.ui.components.InGamePreviewBox
@@ -116,10 +119,14 @@ fun StudioScreen(
     onSharePreview: () -> Unit,
     onExportCard: () -> Unit = {},
     onToggleFavoritePreview: () -> Unit,
+    onSaveCloudTemplate: (title: String, category: StyleVibeCategory) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var activeSection by rememberSaveable { mutableIntStateOf(0) }
     val sectionTitles = listOf("Frames", "Fonts", "Letter Swap", "Dividers", "FX & Pad")
+    var showSaveTemplateDialog by rememberSaveable { mutableStateOf(false) }
+    var templateTitleDraft by rememberSaveable { mutableStateOf("") }
+    var templateCategoryDraft by rememberSaveable { mutableStateOf(StyleVibeCategory.SIGNATURE) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 720.dp
@@ -145,7 +152,11 @@ fun StudioScreen(
                             onShare = onSharePreview,
                             onExportCard = onExportCard,
                             onRandomize = onRandomizeCombo,
-                            onToggleFavorite = onToggleFavoritePreview
+                            onToggleFavorite = onToggleFavoritePreview,
+                            onOpenSaveTemplate = {
+                                templateTitleDraft = "${uiState.studioConfig.selectedFont.name} Craft"
+                                showSaveTemplateDialog = true
+                            }
                         )
                     }
                     item {
@@ -211,7 +222,11 @@ fun StudioScreen(
                         onShare = onSharePreview,
                         onExportCard = onExportCard,
                         onRandomize = onRandomizeCombo,
-                        onToggleFavorite = onToggleFavoritePreview
+                        onToggleFavorite = onToggleFavoritePreview,
+                        onOpenSaveTemplate = {
+                            templateTitleDraft = "${uiState.studioConfig.selectedFont.name} Craft"
+                            showSaveTemplateDialog = true
+                        }
                     )
                 }
                 item {
@@ -262,6 +277,121 @@ fun StudioScreen(
             }
         }
     }
+
+    if (showSaveTemplateDialog) {
+        SaveCloudTemplateDialog(
+            previewText = uiState.studioPreview,
+            title = templateTitleDraft,
+            selectedCategory = templateCategoryDraft,
+            onTitleChange = { templateTitleDraft = it.take(64) },
+            onSelectCategory = { templateCategoryDraft = it },
+            onDismiss = { showSaveTemplateDialog = false },
+            onConfirm = {
+                onSaveCloudTemplate(templateTitleDraft, templateCategoryDraft)
+                showSaveTemplateDialog = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SaveCloudTemplateDialog(
+    previewText: String,
+    title: String,
+    selectedCategory: StyleVibeCategory,
+    onTitleChange: (String) -> Unit,
+    onSelectCategory: (StyleVibeCategory) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val assignableCategories = listOf(
+        StyleVibeCategory.SIGNATURE,
+        StyleVibeCategory.PRO_SWEAT,
+        StyleVibeCategory.ROYAL,
+        StyleVibeCategory.KAOMOJI,
+        StyleVibeCategory.AESTHETIC
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Save Cloud Style Template",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = previewText,
+                        fontFamily = FontFamily.Default,
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(12.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = onTitleChange,
+                    label = { Text("Template Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("studio_template_title_input")
+                )
+                Text(
+                    text = "Vibe Category",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    assignableCategories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { onSelectCategory(cat) },
+                            label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("studio_template_cat_${cat.id}")
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("studio_confirm_save_template_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudUpload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Save to Firebase")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -274,7 +404,8 @@ private fun StudioPreviewCard(
     onShare: () -> Unit,
     onExportCard: () -> Unit,
     onRandomize: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onOpenSaveTemplate: () -> Unit
 ) {
     val isFavorite = uiState.studioPreview in uiState.favoriteTexts
     val config = uiState.studioConfig
@@ -440,6 +571,24 @@ private fun StudioPreviewCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = "Mix Combo", maxLines = 1, softWrap = false)
+                    }
+
+                    FilledTonalButton(
+                        onClick = onOpenSaveTemplate,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_save_template_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "Save Template", maxLines = 1, softWrap = false)
                     }
 
                     IconButton(

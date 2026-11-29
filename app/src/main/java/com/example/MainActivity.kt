@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +90,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ai.configureAppCheck
+import com.example.auth.AuthManager
+import com.example.data.CloudStyleRepository
 import com.example.domain.engine.NicknameStylizerEngine
 import com.example.domain.model.formatBulkNicknamesForClipboard
 import com.example.ui.components.CardExportDialog
@@ -97,6 +101,7 @@ import com.example.ui.export.CardArtTheme
 import com.example.ui.export.NicknameCardExporter
 import com.example.ui.export.NicknameCardRequest
 import com.example.ui.export.NicknameShareHelper
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GeneratorScreen
 import com.example.ui.screens.MuseScreen
 import com.example.ui.screens.StudioScreen
@@ -126,33 +131,103 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
-        )
+        applySystemBars(darkTheme = true)
         setContent {
-            val viewModel: GlyphForgeViewModel = viewModel()
+            AppContent(
+                activityContext = this,
+                onThemeChanged = ::applySystemBars
+            )
+        }
+    }
+
+    private fun applySystemBars(darkTheme: Boolean) {
+        if (darkTheme) {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+                navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
+            )
+        } else {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(
+                    Color.Transparent.toArgb(),
+                    Color.Transparent.toArgb()
+                ),
+                navigationBarStyle = SystemBarStyle.light(
+                    Color.Transparent.toArgb(),
+                    Color.Transparent.toArgb()
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppContent(
+    activityContext: Context,
+    onThemeChanged: (Boolean) -> Unit
+) {
+    val appContext = activityContext.applicationContext as Application
+    val authManager = remember(appContext) { AuthManager(appContext) }
+    val currentUser by authManager.currentUserFlow.collectAsStateWithLifecycle(
+        initialValue = authManager.currentUser()
+    )
+    val authScope = rememberCoroutineScope()
+    var isAuthLoading by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var attemptedSilentSignIn by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(currentUser?.uid, attemptedSilentSignIn) {
+        if (currentUser == null && !attemptedSilentSignIn) {
+            attemptedSilentSignIn = true
+            authManager.attemptAutoSignIn()
+        }
+    }
+
+    val signedInUser = currentUser
+    if (signedInUser == null) {
+        LaunchedEffect(Unit) {
+            onThemeChanged(true)
+        }
+        GlyphForgeTheme(darkTheme = true) {
+            AuthScreen(
+                isLoading = isAuthLoading,
+                errorMessage = authError,
+                onGoogleSignInClick = {
+                    if (!isAuthLoading) {
+                        authScope.launch {
+                            isAuthLoading = true
+                            authError = null
+                            try {
+                                authManager.signInWithGoogle(activityContext).onFailure { err ->
+                                    authError = err.localizedMessage
+                                        ?: "Google Sign-In failed. Please try again."
+                                }
+                            } finally {
+                                isAuthLoading = false
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    } else {
+        key(signedInUser.uid) {
+            val cloudRepository = remember(signedInUser.uid) {
+                CloudStyleRepository(appContext)
+            }
+            val viewModel: GlyphForgeViewModel = viewModel(
+                key = "glyph_vm_${signedInUser.uid}",
+                factory = GlyphForgeViewModel.Factory(
+                    application = appContext,
+                    userUid = signedInUser.uid,
+                    repository = cloudRepository
+                )
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val bootState by viewModel.bootState.collectAsStateWithLifecycle()
 
             LaunchedEffect(uiState.darkThemeEnabled) {
-                if (uiState.darkThemeEnabled) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
-                        navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
-                    )
-                } else {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.light(
-                            Color.Transparent.toArgb(),
-                            Color.Transparent.toArgb()
-                        ),
-                        navigationBarStyle = SystemBarStyle.light(
-                            Color.Transparent.toArgb(),
-                            Color.Transparent.toArgb()
-                        )
-                    )
-                }
+                onThemeChanged(uiState.darkThemeEnabled)
             }
 
             GlyphForgeTheme(darkTheme = uiState.darkThemeEnabled) {
@@ -167,8 +242,16 @@ class MainActivity : ComponentActivity() {
                         StartupSplashScreen(statusText = bootState.statusText)
                     } else {
                         GlyphForgeApp(
+                            userUid = signedInUser.uid,
+                            userEmail = signedInUser.email,
+                            cloudRepository = cloudRepository,
                             viewModel = viewModel,
-                            uiState = uiState
+                            uiState = uiState,
+                            onSignOut = {
+                                authScope.launch {
+                                    authManager.signOut()
+                                }
+                            }
                         )
                     }
                 }
@@ -179,8 +262,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GlyphForgeApp(
+    userUid: String,
+    userEmail: String?,
+    cloudRepository: CloudStyleRepository,
     viewModel: GlyphForgeViewModel,
-    uiState: com.example.ui.state.GlyphForgeUiState
+    uiState: com.example.ui.state.GlyphForgeUiState,
+    onSignOut: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -605,7 +692,9 @@ private fun GlyphForgeApp(
                             },
                             onShareItem = { item ->
                                 shareNickname(item.styledText, item.presetTitle)
-                            }
+                            },
+                            onDeleteCloudTemplate = viewModel::deleteCloudTemplate,
+                            onRetryCloudSync = viewModel::retryCloudSync
                         )
                     }
 
@@ -665,12 +754,31 @@ private fun GlyphForgeApp(
                                     uiState.studioPreview,
                                     "Studio: ${uiState.studioConfig.selectedFont.name}"
                                 )
+                            },
+                            onSaveCloudTemplate = { title, category ->
+                                viewModel.saveStudioAsCloudTemplate(title, category) { result ->
+                                    result.onSuccess {
+                                        showSubtleCopiedFeedback("Template saved to Firebase catalog!")
+                                    }.onFailure { err ->
+                                        showSubtleCopiedFeedback(
+                                            err.localizedMessage ?: "Failed to save template to Firebase"
+                                        )
+                                    }
+                                }
                             }
                         )
                     }
 
                     composable(ROUTE_MUSE) {
-                        val museViewModel: MuseViewModel = viewModel()
+                        val appContext = context.applicationContext as Application
+                        val museViewModel: MuseViewModel = viewModel(
+                            key = "muse_vm_$userUid",
+                            factory = MuseViewModel.Factory(
+                                application = appContext,
+                                userUid = userUid,
+                                cloudRepository = cloudRepository
+                            )
+                        )
                         val museState by museViewModel.uiState.collectAsStateWithLifecycle()
                         LaunchedEffect(museState.messages.size) {
                             val latest = museState.messages.lastOrNull()
@@ -726,7 +834,22 @@ private fun GlyphForgeApp(
                                 navigateTo(ROUTE_STUDIO)
                             },
                             onShareItem = { item -> shareNickname(item.styledText, item.presetTitle) },
-                            onOpenClipboardManager = { showClipboardOverlay = true }
+                            onOpenClipboardManager = { showClipboardOverlay = true },
+                            onForgeTemplateClick = {
+                                museViewModel.forgeNewTemplatePrompt(
+                                    currentBaseName = uiState.inputText,
+                                    clanTag = uiState.clanTag,
+                                    smartSplit = uiState.smartSplitEnabled,
+                                    gameFilterEnabled = uiState.gameFilterEnabled,
+                                    selectedGame = uiState.selectedGame
+                                )
+                            },
+                            onToggleAutoSubmitTemplates = museViewModel::toggleAutoSubmitTemplates,
+                            onSubmitTemplateToCloud = museViewModel::submitTemplateToCloud,
+                            onOpenTemplateInStudio = { item ->
+                                viewModel.loadItemIntoStudio(item)
+                                navigateTo(ROUTE_STUDIO)
+                            }
                         )
                     }
 
@@ -753,7 +876,9 @@ private fun GlyphForgeApp(
                                     rawInput = rawInput,
                                     styleTag = styleTag
                                 )
-                            }
+                            },
+                            userEmail = userEmail,
+                            onSignOut = onSignOut
                         )
                     }
                 }

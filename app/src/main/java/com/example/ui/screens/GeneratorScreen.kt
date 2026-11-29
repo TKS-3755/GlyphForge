@@ -48,6 +48,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import com.example.domain.model.CloudTemplateSource
 import com.example.domain.model.GameProfile
 import com.example.domain.model.GeneratedStyleItem
 import com.example.domain.model.SessionHistoryEntry
@@ -58,6 +61,8 @@ import com.example.ui.components.SessionHistoryPanel
 import com.example.ui.components.StyledNameCard
 import com.example.ui.components.VibeFilterBar
 import com.example.ui.state.GlyphForgeUiState
+import com.example.ui.theme.CoralWarn
+import com.example.ui.theme.EmeraldSafe
 
 @Composable
 fun GeneratorScreen(
@@ -87,6 +92,8 @@ fun GeneratorScreen(
     onCustomizeItem: (GeneratedStyleItem) -> Unit,
     onExportCard: (GeneratedStyleItem) -> Unit = {},
     onShareItem: (GeneratedStyleItem) -> Unit = {},
+    onDeleteCloudTemplate: (String) -> Unit = {},
+    onRetryCloudSync: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -149,11 +156,26 @@ fun GeneratorScreen(
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = Color.White
                                 )
-                                Text(
-                                    text = "Pro Gamer Tag & Unicode Forge",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFCBD5E1)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.cloudError == null) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (uiState.cloudError == null) EmeraldSafe else CoralWarn,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (uiState.isCloudLoading) {
+                                            "Syncing cloud templates..."
+                                        } else {
+                                            "${uiState.cloudTemplatesCount} Firebase Templates • ${uiState.museTemplatesCount} Muse"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFCBD5E1)
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = onToggleTheme,
@@ -265,6 +287,39 @@ fun GeneratorScreen(
                 }
             }
 
+            if (uiState.cloudError != null) {
+                item(span = { GridItemSpan(columns) }) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CoralWarn.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, CoralWarn.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = uiState.cloudError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CoralWarn,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = onRetryCloudSync,
+                                border = BorderStroke(1.dp, CoralWarn)
+                            ) {
+                                Text("Retry", color = CoralWarn)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (uiState.instantStyles.isEmpty()) {
                 item(span = { GridItemSpan(columns) }) {
                     Surface(
@@ -281,28 +336,38 @@ fun GeneratorScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "No styles fit ${uiState.selectedGame.shortName} (${uiState.selectedGame.maxUtf16Length} char max)",
+                                text = if (uiState.isCloudLoading) {
+                                    "Loading your cloud style templates from Firebase..."
+                                } else {
+                                    "No styles fit ${uiState.selectedGame.shortName} (${uiState.selectedGame.maxUtf16Length} char max)"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Try shortening your base name or clan tag, or switch off the strict compatibility filter.",
+                                text = if (uiState.isCloudLoading) {
+                                    "Fetching curated, Muse AI, and Studio templates."
+                                } else {
+                                    "Try shortening your base name or clan tag, or switch off the strict compatibility filter."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(
-                                onClick = { onToggleGameFilter(false) },
-                                modifier = Modifier.testTag("disable_strict_filter_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FilterAltOff,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Show All Styles")
+                            if (!uiState.isCloudLoading) {
+                                OutlinedButton(
+                                    onClick = { onToggleGameFilter(false) },
+                                    modifier = Modifier.testTag("disable_strict_filter_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FilterAltOff,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Show All Styles")
+                                }
                             }
                         }
                     }
@@ -312,6 +377,8 @@ fun GeneratorScreen(
                     items = uiState.instantStyles,
                     key = { it.id }
                 ) { item ->
+                    val tplId = item.templateId
+                    val canDelete = tplId != null && item.templateSource != CloudTemplateSource.CURATED
                     StyledNameCard(
                         item = item,
                         isFavorite = item.styledText in uiState.favoriteTexts,
@@ -320,7 +387,12 @@ fun GeneratorScreen(
                         onToggleFavorite = { onToggleFavorite(item) },
                         onCustomize = { onCustomizeItem(item) },
                         onExportCard = { onExportCard(item) },
-                        onShare = { onShareItem(item) }
+                        onShare = { onShareItem(item) },
+                        onDeleteTemplate = if (canDelete && tplId != null) {
+                            { onDeleteCloudTemplate(tplId) }
+                        } else {
+                            null
+                        }
                     )
                 }
             }
